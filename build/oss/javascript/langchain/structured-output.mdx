@@ -56,6 +56,8 @@ The structured response is returned in the `structuredResponse` key of the agent
 </Tip>
 
 
+To read the validated response from a streaming run, see [Stream structured output](/oss/javascript/langchain/streaming#stream-structured-output).
+
 ## Provider strategy
 
 Some model providers support structured output natively through their APIs (e.g. OpenAI, xAI (Grok), Gemini, Anthropic (Claude)). This is the most reliable method when available.
@@ -90,7 +92,7 @@ LangChain automatically uses `ProviderStrategy` when you pass a schema type dire
     });
 
     const agent = createAgent({
-        model: "gpt-5.5",
+        model: "gpt-6.1-sol",
         tools: [],
         responseFormat: providerStrategy(ContactInfo)
     });
@@ -117,7 +119,7 @@ LangChain automatically uses `ProviderStrategy` when you pass a schema type dire
     );
 
     const agent = createAgent({
-        model: "gpt-5.5",
+        model: "gpt-6.1-sol",
         tools: [],
         responseFormat: providerStrategy(ContactInfo)
     });
@@ -145,7 +147,7 @@ LangChain automatically uses `ProviderStrategy` when you pass a schema type dire
     }
 
     const agent = createAgent({
-        model: "gpt-5.5",
+        model: "gpt-6.1-sol",
         tools: [],
         responseFormat: providerStrategy(contactInfoSchema)
     });
@@ -220,7 +222,7 @@ function toolStrategy<StructuredResponseT>(
     });
 
     const agent = createAgent({
-        model: "gpt-5.5",
+        model: "gpt-6.1-sol",
         tools: [],
         responseFormat: toolStrategy(ProductReview)
     })
@@ -247,7 +249,7 @@ function toolStrategy<StructuredResponseT>(
     );
 
     const agent = createAgent({
-        model: "gpt-5.5",
+        model: "gpt-6.1-sol",
         tools: [],
         responseFormat: toolStrategy(ProductReview)
     })
@@ -288,7 +290,7 @@ function toolStrategy<StructuredResponseT>(
     }
 
     const agent = createAgent({
-        model: "gpt-5.5",
+        model: "gpt-6.1-sol",
         tools: [],
         responseFormat: toolStrategy(productReviewSchema)
     });
@@ -318,7 +320,7 @@ function toolStrategy<StructuredResponseT>(
     });
 
     const agent = createAgent({
-        model: "gpt-5.5",
+        model: "gpt-6.1-sol",
         tools: [],
         responseFormat: toolStrategy([ProductReview, CustomerComplaint])
     });
@@ -347,7 +349,7 @@ const MeetingAction = z.object({
 });
 
 const agent = createAgent({
-    model: "gpt-5.5",
+    model: "gpt-6.1-sol",
     tools: [],
     responseFormat: toolStrategy(MeetingAction, {
         toolMessageContent: "Action item captured and added to meeting notes!"
@@ -411,7 +413,7 @@ const EventDetails = z.object({
 });
 
 const agent = createAgent({
-    model: "gpt-5.5",
+    model: "gpt-6.1-sol",
     tools: [],
     responseFormat: toolStrategy([ContactInfo, EventDetails]),
 });
@@ -459,7 +461,7 @@ const ProductRating = z.object({
 });
 
 const agent = createAgent({
-    model: "gpt-5.5",
+    model: "gpt-6.1-sol",
     tools: [],
     responseFormat: toolStrategy(ProductRating),
 });
@@ -491,14 +493,14 @@ console.log(result);
 
 #### Error handling strategies
 
-You can customize how errors are handled using the `handleErrors` parameter:
+You can customize how errors are handled using the `handleError` parameter:
 
 **Custom error message:**
 
 ```ts
 const responseFormat = toolStrategy(ProductRating, {
     handleError: "Please provide a valid rating between 1-5 and include a comment."
-)
+})
 
 // Error message becomes:
 // { role: "tool", content: "Please provide a valid rating between 1-5 and include a comment." }
@@ -516,7 +518,7 @@ const responseFormat = toolStrategy(ProductRating, {
         }
         return error.message;
     }
-)
+})
 
 // Only validation errors get retried with default message:
 // { role: "tool", content: "Error: Failed to parse structured output for tool 'ProductRating': ...\n Please fix your mistakes." }
@@ -535,7 +537,7 @@ const responseFormat = toolStrategy(ProductRating, {
         }
         return error.message;
     }
-)
+})
 ```
 
 **No error handling:**
@@ -543,14 +545,83 @@ const responseFormat = toolStrategy(ProductRating, {
 ```ts
 const responseFormat = toolStrategy(ProductRating, {
     handleError: false  // All errors raised
-)
+})
 ```
+
+
+
+
+#### Model refusal
+
+When the model refuses, it returns no structured output. With `providerStrategy`, the agent throws `StructuredOutputParsingError`. With `toolStrategy`, the agent ends without a `structuredResponse`. To throw [`ModelRefusalError`](https://reference.langchain.com/javascript/langchain-core/errors/ModelRefusalError) for either strategy, add [`modelRefusalMiddleware`](https://reference.langchain.com/javascript/langchain/index/modelRefusalMiddleware):
+
+```typescript
+import { createAgent, modelRefusalMiddleware } from "langchain";
+
+const agent = createAgent({
+  model: "claude-sonnet-5-5",
+  responseFormat: ProductRating,
+  middleware: [modelRefusalMiddleware()],
+});
+```
+
+`modelRefusalMiddleware` requires `langchain>=1.6.4`. See [Handle a refusal](/oss/javascript/langchain/middleware/built-in#handle-a-refusal) for ways to respond.
+
+
+## Handle parsing errors in chains
+
+
+The strategies above, including `handleError` retries, apply to agents created with `createAgent`. Chains composed with `.pipe()` (for example, `prompt.pipe(model).pipe(parser)`) have no built-in retry mechanism for output parsing failures. To handle malformed model output in a chain, use one of the following approaches:
+
+- **Model-level structured output**: Bind the schema to the model with [`withStructuredOutput`](https://reference.langchain.com/javascript/langchain-core/language_models/chat_models/BaseChatModel/withStructuredOutput). When the provider supports native structured output, it enforces the schema and avoids most parsing failures. See [Models - Structured output](/oss/javascript/langchain/models#structured-output). Use this approach when the model supports it.
+- **Fix malformed output with a model**: Wrap the output parser in an `OutputFixingParser` from [`@langchain/classic`](https://www.npmjs.com/package/@langchain/classic). On a parsing failure, the wrapper sends the malformed output, the parser's format instructions, and the error message to a model and parses the corrected response.
+
+<Note>
+    `OutputFixingParser` requires the `@langchain/classic` package. Before v1, it was available from `langchain/output_parsers`.
+</Note>
+
+```ts
+import { OutputFixingParser } from "@langchain/classic/output_parsers";
+import { StructuredOutputParser } from "@langchain/core/output_parsers";
+import { ChatPromptTemplate } from "@langchain/core/prompts";
+import { initChatModel } from "langchain";
+import * as z from "zod";
+
+const ProductReview = z.object({
+    rating: z.number().min(1).max(5).describe("The rating of the product (1-5)"),
+    sentiment: z.enum(["positive", "negative"]).describe("The sentiment of the review"),
+});
+
+const model = await initChatModel("gpt-5.4");
+
+const baseParser = StructuredOutputParser.fromZodSchema(ProductReview);
+const fixingParser = OutputFixingParser.fromLLM(model, baseParser);
+
+const prompt = ChatPromptTemplate.fromMessages([
+    ["system", "Analyze the product review.\n{format_instructions}"],
+    ["user", "{review}"],
+]);
+
+const chain = prompt.pipe(model).pipe(fixingParser);
+
+const result = await chain.invoke({
+    review: "Great product, 5 stars! Fast shipping, but expensive.",
+    format_instructions: baseParser.getFormatInstructions(),
+});
+// { rating: 5, sentiment: "positive" }
+```
+
+The wrapped parser only invokes the fixing model when the initial parse fails, so well-formed output incurs no extra model calls.
+
+<Warning>
+    `OutputFixingParser` retries only errors thrown as `OutputParserException`. Parsers that throw raw errors are not retried: for example, `JsonOutputParser` throws a plain `SyntaxError` on invalid JSON, which propagates uncaught. Wrap a parser that throws `OutputParserException`, such as `StructuredOutputParser`.
+</Warning>
 
 ---
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/oss/langchain/structured-output.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).

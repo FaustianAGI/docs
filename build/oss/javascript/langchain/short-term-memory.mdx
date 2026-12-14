@@ -85,7 +85,7 @@ const stateExtensionMiddleware = createMiddleware({
 
 const checkpointer = new MemorySaver();
 const agent = createAgent({
-    model: "gpt-5.5",
+    model: "gpt-6.1-sol",
     tools: [],
     middleware: [stateExtensionMiddleware],  // [!code highlight]
     checkpointer,
@@ -163,7 +163,7 @@ const trimMessages = createMiddleware({
 
 const checkpointer = new MemorySaver();
 const agent = createAgent({
-  model: "gpt-5.5",
+  model: "gpt-6.1-sol",
   tools: [...],
   middleware: [trimMessages],
   checkpointer,
@@ -231,7 +231,7 @@ const deleteOldMessages = createMiddleware({
 });
 
 const agent = createAgent({
-  model: "gpt-5.5",
+  model: "gpt-6.1-sol",
   tools: [],
   systemPrompt: "Please be concise and to the point.",
   middleware: [deleteOldMessages],
@@ -240,36 +240,36 @@ const agent = createAgent({
 
 const config = { configurable: { thread_id: "1" } };
 
-const streamA = await agent.streamEvents(
+const streamA = await agent.stream(
   { messages: [{ role: "user", content: "hi! I'm bob" }] },
-  { ...config, version: "v3" }
+  { ...config, streamMode: "values" }
 );
-for await (const snapshot of streamA.values) {
-  const messageDetails = snapshot.messages.map((message) => [
+for await (const event of streamA) {
+  const messageDetails = event.messages.map((message) => [
     message.getType(),
     message.content,
   ]);
   console.log(messageDetails);
 }
 
-const streamB = await agent.streamEvents(
+const streamB = await agent.stream(
   { messages: [{ role: "user", content: "write a short poem about cats" }] },
-  { ...config, version: "v3" }
+  { ...config, streamMode: "values" }
 );
-for await (const snapshot of streamB.values) {
-  const messageDetails = snapshot.messages.map((message) => [
+for await (const event of streamB) {
+  const messageDetails = event.messages.map((message) => [
     message.getType(),
     message.content,
   ]);
   console.log(messageDetails);
 }
 
-const streamC = await agent.streamEvents(
+const streamC = await agent.stream(
   { messages: [{ role: "user", content: "what's my name?" }] },
-  { ...config, version: "v3" }
+  { ...config, streamMode: "values" }
 );
-for await (const snapshot of streamC.values) {
-  const messageDetails = snapshot.messages.map((message) => [
+for await (const event of streamC) {
+  const messageDetails = event.messages.map((message) => [
     message.getType(),
     message.content,
   ]);
@@ -307,7 +307,7 @@ import { MemorySaver } from "@langchain/langgraph";
 const checkpointer = new MemorySaver();
 
 const agent = createAgent({
-  model: "gpt-5.5",
+  model: "gpt-6.1-sol",
   tools: [],
   middleware: [
     summarizationMiddleware({
@@ -556,11 +556,11 @@ for (const message of result.messages) {
     }
 }%%
 graph TD
-    S(["\_\_start\_\_"])
+    S(["`\_\_start\_\_`"])
     PRE(before_model)
     MODEL(model)
     TOOLS(tools)
-    END(["\_\_end\_\_"])
+    END(["`\_\_end\_\_`"])
     S --> PRE
     PRE --> MODEL
     MODEL -.-> TOOLS
@@ -620,11 +620,11 @@ const agent = createAgent({
     }
 }%%
 graph TD
-    S(["\_\_start\_\_"])
+    S(["`__start__`"])
     MODEL(model)
     POST(after_model)
     TOOLS(tools)
-    END(["\_\_end\_\_"])
+    END(["`__end__`"])
     S --> MODEL
     MODEL --> POST
     POST -.-> END
@@ -674,7 +674,7 @@ const agent = createAgent({
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/oss/langchain/short-term-memory.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).

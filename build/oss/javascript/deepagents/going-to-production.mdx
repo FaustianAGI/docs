@@ -9,9 +9,10 @@ import SandboxLifecycleFactoryThreadPy from '/snippets/javascript/deepagents-san
 import SandboxLifecycleFactoryThreadTs from '/snippets/javascript/deepagents-sandbox-lifecycle-factory-thread-ts.mdx';
 import DeepagentsProductionInvokeJs from '/snippets/javascript/code-samples/deepagents-production-invoke-js.mdx';
 import DeepagentsProductionInvokePy from '/snippets/javascript/code-samples/deepagents-production-invoke-py.mdx';
-import DeployFrameworksPlatformsReference from '/snippets/javascript/langsmith/deploy-frameworks-platforms-reference.mdx';
+import DeepagentsProductionSandboxSyncJs from '/snippets/javascript/code-samples/deepagents-production-sandbox-sync-js.mdx';
+import DeepagentsProductionSandboxSyncPy from '/snippets/javascript/code-samples/deepagents-production-sandbox-sync-py.mdx';
 
-This guide covers considerations for taking a deep agent from a local prototype to a production deployment. It walks through scoping memory, configuring execution environments, adding guardrails, and connecting a frontend.
+This guide covers considerations for taking a deep agent from a local prototype to a production deployment with the SDK. To run production agents without having to manage infrastructure, start with [LangSmith Managed Agents](/langsmith/javascript/managed-agents-overview) or [migrate to Managed Agents](/langsmith/javascript/managed-agents-migrate) instead. The rest of this page walks through scoping memory, configuring execution environments, adding guardrails, and connecting a frontend when you host agents yourself or run a custom [Agent Server](/langsmith/agent-server).
 
 ## Overview
 
@@ -23,22 +24,22 @@ In production, there are a few primitives that determine how information is shar
 - **Assistant**: a configured agent instance. Memory and files can be tied to one assistant or shared across all of them.
 
 This page covers:
-- **[LangSmith Deployments](#langsmith-deployments)**: managed infrastructure with auth, webhooks, and cron
+- **[LangSmith Agent Server](#langsmith-deployments)**: LangSmith Managed Agents (recommended), or a custom Agent Server with auth, webhooks, and cron
 - **[Production considerations](#production-considerations)**: invocation, multi-tenancy, authentication, credentials, async, and durability
 - **[Memory](#memory)**: persist information across conversations
 - **[Execution environment](#execution-environment)**: file storage and code execution
 - **[Guardrails](#guardrails)**: permissions and data privacy
 - **[Frontend](#frontend)**: connect your UI to a deployed agent
 
-## LangSmith Deployments
+## LangSmith Agent Server {#langsmith-deployments}
 
-![Managed Deep Agents packages your agent configuration, tools, and runtime settings for LangSmith](/oss/images/deepagents/production/deepagents-deploy-config.png)
+![LangSmith Managed Agents packages your agent configuration, tools, and runtime settings for LangSmith](/oss/images/deepagents/production/deepagents-deploy-config.png)
 
-The recommended path for taking a Deep Agent to production is [Managed Deep Agents](/langsmith/javascript/managed-deep-agents-overview), a CLI-first hosted runtime for creating, running, and operating deep agents in LangSmith. Managed Deep Agents is currently in private preview ([join the waitlist](https://www.langchain.com/langsmith-managed-deep-agents-waitlist)). For teams that need custom application code, custom routes, advanced authentication, you can configure a [LangSmith Deployment](/langsmith/deployment) directly. Either path provisions the infrastructure your agent needs: [threads](/langsmith/use-threads), [runs](/langsmith/runs), a store, and a checkpointer, so you don't have to set these up yourself. A traditional LangSmith Deployment also gives you [authentication](/langsmith/auth), [webhooks](/langsmith/use-webhooks), [cron jobs](/langsmith/cron-jobs), and [observability](/langsmith/observability) out of the box, and can expose your agent via [MCP](/langsmith/server-mcp) or [A2A](/langsmith/server-a2a).
+The recommended path for taking a Deep Agent to production is [LangSmith Managed Agents](/langsmith/javascript/managed-agents-overview), a CLI-first hosted runtime for creating, running, and operating deep agents in LangSmith. Managed Agents is in public [beta](/langsmith/release-stages) on [LangSmith Cloud](/langsmith/cloud), [Bring Your Own Cloud (BYOC)](/langsmith/byoc), and [self-hosted LangSmith v0.18 or later](/langsmith/javascript/managed-agents-deploy#select-a-self-hosted-instance). Use Managed Agents CLI and SDK v0.10 or later for BYOC and v0.11 or later for self-hosted. It runs the same Deep Agents harness, but you author the agent as a project of files and declare it for the managed runtime rather than compiling it yourself. See [Relationship to Deep Agents](/langsmith/javascript/managed-agents-overview#relationship-to-deep-agents).
 
-You can also deploy on JavaScript frameworks and hosting platforms without LangSmith Cloud.
+For teams that need custom application code, custom routes, advanced authentication, you can configure [LangSmith Agent Server](/langsmith/agent-server) directly. Either path provisions the infrastructure your agent needs: [threads](/langsmith/use-threads), [runs](/langsmith/runs), a store, and a checkpointer, so you don't have to set these up yourself. A custom Agent Server also gives you [authentication](/langsmith/auth), [webhooks](/langsmith/use-webhooks), [cron jobs](/langsmith/cron-jobs), and [observability](/langsmith/observability) out of the box, and can expose your agent via [MCP](/langsmith/server-mcp) or [A2A](/langsmith/server-a2a).
 
-<DeployFrameworksPlatformsReference />
+For a full-stack example, pair LangSmith Agent Server with a [Vite + React UI](/langsmith/deploy-vite-langsmith).
 
 
 <Tip>
@@ -60,7 +61,7 @@ All code snippets on this page use the following `langgraph.json` unless otherwi
 ```
 
 
-`langgraph.json` is the configuration file that tells the LangGraph platform how to build and run your application. It lives at the root of your project and is required for both local development (with `langgraph dev`) and production deployment. The key fields are:
+`langgraph.json` is the configuration file that tells the LangGraph CLI and Agent Server how to build and run your application. It lives at the root of your project and is required for both local development (with `langgraph dev`) and production deployment. The key fields are:
 
 | Field | Description |
 | --- | --- |
@@ -119,7 +120,7 @@ When your agent serves multiple users, you need to handle three concerns: verify
 
 #### User identity and access control
 
-[LangSmith Deployments](/langsmith/deployment) supports [custom authentication](/langsmith/custom-auth) to establish user identity and [authorization handlers](/langsmith/auth) to control access to resources like threads, assistants, and store namespaces. Authorization handlers run after authentication succeeds and can:
+[LangSmith Agent Server](/langsmith/agent-server) supports [custom authentication](/langsmith/custom-auth) to establish user identity and [authorization handlers](/langsmith/auth) to control access to resources like threads, assistants, and store namespaces. Authorization handlers run after authentication succeeds and can:
 
 - Tag resources with ownership metadata (e.g., `owner: user_id`)
 - Return filters so users only see their own resources
@@ -129,9 +130,9 @@ For a step-by-step tutorial, see [Make conversations private](/langsmith/resourc
 
 How you [scope memory](#scoping) and [execution environments](#execution-environment) determines what data is shared between users. See the sections below for details.
 
-#### Team access control (RBAC)
+#### Role-based access control
 
-LangSmith's [role-based access control](/langsmith/rbac) governs who on your team can deploy, configure, and monitor agents. This is separate from end-user authorization above.
+LangSmith's [role-based access control (RBAC)](/langsmith/rbac) governs which members on your workspace can deploy, configure, and monitor agents. This is separate from end-user authorization above.
 
 | Role | Access |
 | --- | --- |
@@ -145,29 +146,11 @@ Custom roles with granular permissions are available on Enterprise plans. See th
 
 When your agent needs to call external APIs on behalf of a user (e.g., reading their GitHub repos, sending Slack messages, querying their data warehouse), you need a way to pass the user's credentials through to the agent without hardcoding them.
 
-**OAuth via Agent Auth.** [Agent Auth](/langsmith/agent-auth) provides a managed OAuth 2.0 flow. Configure an OAuth provider, and the agent can request tokens scoped to each user. On first use, the agent [interrupts](/oss/javascript/langgraph/interrupts) execution and presents an OAuth consent URL. After the user authenticates, the agent resumes with a valid token. Tokens are stored and refreshed automatically.
-
-
-
-```typescript
-import { Client } from "@langchain/auth";
-
-const authClient = new Client();
-
-// Inside your agent's tool:
-// Access the authenticated user via runtime.serverInfo
-const authResult = await authClient.authenticate({
-  provider: "github",
-  scopes: ["repo", "read:org"],
-  userId: runtime.serverInfo.user.identity,  // [!code highlight]
-});
-// Use authResult.token for GitHub API calls on the user's behalf
-```
-
+**OAuth via Tool Gateway.** When you route the agent's MCP tool calls through [Tool Gateway](/langsmith/tool-gateway), each call can run as the end user with the accounts that user connected. Tool Gateway stores each user's credentials in LangSmith and attaches them to the call. The first time a user calls a server they have not connected, the call returns a sign-in link instead of running. Pass the link to the user, then retry the call after they connect. See [Call as your end users](/langsmith/tool-gateway-identity#call-as-your-end-users).
 
 **Credential injection for sandboxes.** If your agent runs code inside a [sandbox](#sandboxes) that calls external APIs, the [sandbox auth proxy](/langsmith/sandbox-auth-proxy) can inject credentials into outbound requests automatically, so sandbox code never receives raw API keys. See [Managing secrets](#managing-secrets) for setup details.
 
-**Workspace secrets.** For API keys shared across all users (for example your organization's LLM provider keys, search API keys), store them as [workspace secrets](/langsmith/set-up-hierarchy#configure-workspace-settings) in LangSmith. See [Managing secrets](#managing-secrets) for details.
+**Workspace secrets.** For API keys shared across all users (for example your organization's LLM provider keys, search API keys), store them as [workspace secrets](/langsmith/workspace-secrets) in LangSmith. See [Managing secrets](#managing-secrets) for details.
 
 ### Async
 
@@ -196,7 +179,7 @@ Checkpointing also enables:
 - **Safe handling of sensitive operations.** For workflows involving payments or other irreversible actions, checkpoints provide an audit trail and a recovery point to inspect the exact state that led to an action.
 
 <Tip>
-[LangSmith Deployments](/langsmith/deployment) configure a persistent checkpointer automatically. If you are self-hosting, see [persistence](/oss/javascript/langgraph/persistence) for setup instructions.
+[LangSmith Agent Server](/langsmith/agent-server#persistence) configures a persistent checkpointer automatically. If you are self-hosting, see [persistence](/oss/javascript/langgraph/persistence) for setup instructions.
 </Tip>
 
 ## Memory
@@ -494,87 +477,8 @@ For provider-specific file transfer examples, see [working with files](/oss/java
 
 
 
-```typescript src/agent.ts
-import { createMiddleware } from "langchain";
-import {
-  createDeepAgent,
-  CompositeBackend,
-  LangSmithSandbox,
-  StoreBackend,
-} from "deepagents";
-import { SandboxClient } from "langsmith/sandbox";
+<DeepagentsProductionSandboxSyncJs />
 
-function safeFilename(key: string): string {
-  const name = key.split("/").pop()!;
-  if (name.includes("..") || /[*?]/.test(name)) {
-    throw new Error(`Invalid key: ${key}`);
-  }
-  return name;
-}
-
-const createSandboxSyncMiddleware = (backend: CompositeBackend) => {
-  return createMiddleware({
-    name: "SandboxSyncMiddleware",
-    beforeAgent: async (state, runtime) => {
-      // Upload skill scripts and memories into the sandbox
-      const userId = runtime.serverInfo.user.identity;  // [!code highlight]
-      const store = runtime.store;
-      const encoder = new TextEncoder();
-      const files: [string, Uint8Array][] = [];
-      for (const item of await store.search(["skills", userId])) {
-        const name = safeFilename(item.key);
-        files.push([`/skills/${name}`, encoder.encode(item.value.content)]);
-      }
-      for (const item of await store.search(["memories", userId])) {
-        const name = safeFilename(item.key);
-        files.push([`/memories/${name}`, encoder.encode(item.value.content)]);
-      }
-      if (files.length > 0) {
-        await backend.uploadFiles(files);
-      }
-    },
-    afterAgent: async (state, runtime) => {
-      // Sync updated memories back to the store
-      const userId = runtime.serverInfo.user.identity;  // [!code highlight]
-      const store = runtime.store;
-      const items = await store.search(["memories", userId]);
-      const results = await backend.downloadFiles(
-        items.map((item) => `/memories/${item.key}`),
-      );
-      const decoder = new TextDecoder();
-      for (const result of results) {
-        if (result.content) {
-          await store.put(
-            ["memories", userId],
-            result.path.split("/").pop()!,
-            { content: decoder.decode(result.content) },
-          );
-        }
-      }
-    },
-  });
-};
-
-const client = new SandboxClient();
-const lsSandbox = await client.createSandbox();
-
-const backend = new CompositeBackend(
-  new LangSmithSandbox({ sandbox: lsSandbox }),
-  {
-    "/skills/": new StoreBackend({
-      namespace: (rt) => ["skills", rt.serverInfo.user.identity],  // [!code highlight]
-    }),
-    "/memories/": new StoreBackend({
-      namespace: (rt) => ["memories", rt.serverInfo.user.identity],  // [!code highlight]
-    }),
-  },
-);
-
-export const agent = createDeepAgent({
-  backend,
-  middleware: [createSandboxSyncMiddleware(backend)],
-});
-```
 
 
 </Accordion>
@@ -610,9 +514,9 @@ Sandboxes are isolated containers, so environment variables from your host aren'
 }
 ```
 
-The `${SECRET_KEY}` references resolve against secrets stored in your LangSmith [workspace settings](/langsmith/set-up-hierarchy#configure-workspace-settings). Configure secrets there before creating a template that references them.
+The `${SECRET_KEY}` references resolve against your LangSmith [workspace secrets](/langsmith/workspace-secrets). Add the secrets before creating a template that references them.
 
-**Workspace secrets.** For API keys that don't need proxy-based injection (e.g., keys used by the agent server itself, not sandbox code), store them as [workspace secrets](/langsmith/set-up-hierarchy#configure-workspace-settings) in LangSmith. These are available as environment variables at runtime for all agents in the workspace.
+**Workspace secrets.** For API keys that do not need proxy-based injection (for example, keys used by the agent server itself, not sandbox code), store them as [workspace secrets](/langsmith/workspace-secrets) in LangSmith. These are available as environment variables at runtime for all agents in the workspace.
 
 <Warning>
 Avoid passing secrets into sandboxes via environment variables or file uploads. Agents can read any accessible file or environment variable inside the sandbox, including credentials. The auth proxy keeps secrets out of the sandbox entirely.
@@ -644,7 +548,7 @@ If your agent processes user input that might contain emails, credit card number
 import { createAgent, piiMiddleware } from "langchain";
 
 const agent = createAgent({
-  model: "google_genai:gemini-3.6-flash",
+  model: "google:gemini-4-hydrogen",
   middleware: [
     piiMiddleware("email", { strategy: "redact", applyToInput: true }),
     piiMiddleware("credit_card", { strategy: "mask", applyToInput: true }),
@@ -662,9 +566,9 @@ For the default Deep Agents middleware stack, see [Customization](/oss/javascrip
 
 ## Frontend
 
-Deep Agents use [`useStream`](/oss/javascript/langchain/frontend/overview) to connect your UI to the agent backend. [`useStream`](https://reference.langchain.com/javascript/langchain-react/index/useStream) is a frontend hook (available for React, Vue, Svelte, and Angular) that streams messages, subagent progress, and custom state from your agent in real time.
+Deep Agents use [`useStream`](/oss/javascript/langchain/frontend/overview) to connect your UI to the agent backend. [`useStream`](https://reference.langchain.com/javascript/langchain-react/index/useStream) is a React hook from `@langchain/react` that streams messages, subagent progress, and custom state from your agent in real time.
 
-Locally, `useStream` points at `http://localhost:2024`. In production, point it at your [LangSmith Deployment](/langsmith/deployment) and configure reconnection so users don't lose progress if their connection drops.
+Locally, `useStream` points at `http://localhost:2024`. In production, point it at your [Agent Server](/langsmith/agent-server). A run keeps going on the server when the connection drops, so users do not lose progress. `useStream` reconnects up to `maxReconnectAttempts` times (5 by default), and a page that loads the thread again joins its running run. See [Join & rejoin streams](/oss/javascript/langchain/frontend/join-rejoin).
 
 ```tsx
 import { useStream } from "@langchain/react";
@@ -677,15 +581,12 @@ function App() {
 }
 ```
 
-For deep agent workflows that spawn many subagents, set a high `recursionLimit` when submitting to avoid cutting off long-running executions:
+For deep agent workflows that spawn many subagents, set a high `recursion_limit` when submitting to avoid cutting off long-running executions:
 
 ```tsx
 stream.submit(
   { messages: [{ type: "human", content: text }] },
-  {
-    streamSubgraphs: true,
-    config: { recursionLimit: 10000 },
-  },
+  { config: { recursion_limit: 10000 } },
 );
 ```
 
@@ -695,7 +596,7 @@ For UI patterns specific to deep agents, such as subagent cards, todo lists, and
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/oss/deepagents/going-to-production.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).

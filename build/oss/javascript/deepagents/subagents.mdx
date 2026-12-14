@@ -9,6 +9,8 @@ import SubagentStreamProgressPy from '/snippets/javascript/code-samples/subagent
 import SubagentStreamProgressJs from '/snippets/javascript/code-samples/subagent-stream-progress-js.mdx';
 import SubagentsCompiledSubagentPy from '/snippets/javascript/code-samples/subagents-compiled-subagent-py.mdx';
 import SubagentsCompiledSubagentJs from '/snippets/javascript/code-samples/subagents-compiled-subagent-js.mdx';
+import ForkedSubagentsBasicPy from '/snippets/javascript/code-samples/forked-subagents-basic-py.mdx';
+import ForkedSubagentsBasicJs from '/snippets/javascript/code-samples/forked-subagents-basic-js.mdx';
 import DynamicSubagentsQuickstartPy from '/snippets/javascript/code-samples/dynamic-subagents-quickstart-py.mdx';
 import DynamicSubagentsQuickstartJs from '/snippets/javascript/code-samples/dynamic-subagents-quickstart-js.mdx';
 import DynamicSubagentsInvokePy from '/snippets/javascript/code-samples/dynamic-subagents-invoke-py.mdx';
@@ -19,6 +21,10 @@ import SubagentsGeneralPurposeOverridePy from '/snippets/javascript/code-samples
 import SubagentsGeneralPurposeOverrideJs from '/snippets/javascript/code-samples/subagents-general-purpose-override-js.mdx';
 import SkillsSubagentsPy from '/snippets/javascript/code-samples/skills-subagents-py.mdx';
 import SkillsSubagentsJs from '/snippets/javascript/code-samples/skills-subagents-js.mdx';
+import SubagentsFilterRunsByNamePy from '/snippets/javascript/code-samples/subagents-filter-runs-by-name-py.mdx';
+import SubagentsFilterRunsByNameJs from '/snippets/javascript/code-samples/subagents-filter-runs-by-name-js.mdx';
+import SubagentsFilterRunsAnyPy from '/snippets/javascript/code-samples/subagents-filter-runs-any-py.mdx';
+import SubagentsFilterRunsAnyJs from '/snippets/javascript/code-samples/subagents-filter-runs-any-js.mdx';
 import SubagentsResearchPromptPy from '/snippets/javascript/code-samples/subagents-research-prompt-py.mdx';
 import SubagentsResearchPromptJs from '/snippets/javascript/code-samples/subagents-research-prompt-js.mdx';
 import SubagentsEmailToolsGoodPy from '/snippets/javascript/code-samples/subagents-email-tools-good-py.mdx';
@@ -131,13 +137,14 @@ Define subagents as dictionaries matching the [`SubAgent`](https://reference.lan
 |-------|------|-------------|
 | `name` | `string` | Required. Unique identifier for the subagent. The main agent uses this name when calling the `task()` tool. The subagent name becomes metadata for `AIMessage`s and for streaming, which helps to differentiate between agents. |
 | `description` | `string` | Required. Description of what this subagent does. Be specific and action-oriented. The main agent uses this to decide when to delegate. |
-| `systemPrompt` | `string` | Required. Instructions for the subagent. Custom subagents must define their own. Include tool usage guidance and output format requirements.<br></br>Does not inherit from main agent. |
+| `systemPrompt` | `string` | Required for `mode: "isolated"` (the default). Instructions for the subagent. Custom isolated subagents must define their own. Include tool usage guidance and output format requirements.<br></br>Does not inherit from main agent. For `mode: "fork"`, omit this field unless you need a fork-only addendum. See [Forked subagents](#forked-subagents). |
+| `mode` | `"isolated"` \| `"fork"` | Optional. Context mode. Defaults to `"isolated"`, where the subagent only sees the delegated task. Set to `"fork"` to inherit the parent's conversation and system prompt instead. See [Forked subagents](#forked-subagents). |
 | `tools` | `StructuredTool[]` | Optional. Tools the subagent can use. Keep this minimal and include only what's needed.<br></br>Inherits from main agent by default. When specified, overrides the inherited tools entirely. |
-| `model` | `LanguageModelLike \| string` | Optional. Overrides the main agent's model. Omit to use the main agent's model.<br></br>Inherits from main agent by default. You can pass either a model identifier string like `'openai:gpt-5.5'` (using the `'provider:model'` format) or a LangChain chat model object (`await initChatModel("gpt-5.5")` or `new ChatOpenAI({ model: "gpt-5.5" })`). |
+| `model` | `LanguageModelLike \| string` | Optional. Overrides the main agent's model. Omit to use the main agent's model.<br></br>Inherits from main agent by default. You can pass either a model identifier string like `'openai:gpt-6.1-sol'` (using the `'provider:model'` format) or a LangChain chat model object (`await initChatModel("gpt-6.1-sol")` or `new ChatOpenAI({ model: "gpt-6.1-sol" })`). |
 | `middleware` | `AgentMiddleware[]` | Optional. Additional middleware for custom behavior, logging, or rate limiting.<br></br>Does not inherit from the main agent. Appended to the [synchronous subagent stack](/oss/javascript/deepagents/customization#synchronous-subagent-stack). |
 | `interruptOn` | `Record<string, boolean \| InterruptOnConfig>` | Optional. Configure [human-in-the-loop](/oss/javascript/deepagents/human-in-the-loop) for specific tools. Options: `True`, `False`. or an `InterruptOnConfig` with `allowed_decisions`. Requires checkpointer.<br></br>Inherits from main agent by default. Subagent value overrides the default. |
 | `skills` | `string[]` | Optional. [Skills](/oss/javascript/deepagents/skills) source paths. When specified, the subagent will load skills from these directories (e.g., `["/skills/research/", "/skills/web-search/"]`). This allows subagents to have different skill sets than the main agent.<br></br>Does not inherit from main agent. Only the general-purpose subagent inherits the main agent's skills. When a subagent has skills, it runs its own independent [`SkillsMiddleware`](https://reference.langchain.com/javascript/deepagents/middleware/createSkillsMiddleware) instance. Skill state is fully isolated—a subagent's loaded skills are not visible to the parent, and vice versa. |
-| `responseFormat` | `ResponseFormat` | Optional. [Structured output](/oss/javascript/langchain/structured-output) schema for the subagent. When set, the parent receives the subagent's result as JSON instead of free-form text. Accepts Zod schemas, JSON schema objects, `toolStrategy(...)`, or `providerStrategy(...)`. See [Structured output](#structured-output). |
+| `responseFormat` | `ResponseFormat` | Optional. [Structured output](/oss/javascript/langchain/structured-output) schema for the subagent. When set, the parent receives the subagent's result as JSON instead of free-form text. Accepts Zod schemas, JSON schema objects, `toolStrategy(...)`, or `providerStrategy(...)`. See [Structured output](#structured-output).<br></br>A fork does not inherit the parent's `responseFormat`. To return structured output from a fork, set `responseFormat` on its spec. Matching the parent's format keeps the two provider requests closer for prompt caching, though a cache hit is not guaranteed. |
 | `permissions` | `FilesystemPermission[]` | Optional. [Filesystem permission rules](/oss/javascript/deepagents/permissions) for the subagent. When set, **replaces** the parent agent's permissions entirely.<br></br>Inherits from main agent by default. |
 
 
@@ -148,9 +155,10 @@ For complex workflows, use a prebuilt LangGraph graph as a [`CompiledSubAgent`](
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `name` | `str` | Required. Unique identifier for the subagent. The subagent name becomes metadata for `AIMessage`s and for streaming, which helps to differentiate between agents. |
+| `name` | `str` | Required. Unique identifier for the subagent. The main agent uses this name when calling the `task()` tool. Deep Agents adds it to the subagent's runs as `lc_agent_name` metadata, which helps to differentiate between agents when [streaming](#streaming) and tracing.<br></br>It does not set the `name` of the subagent's `AIMessage`s, which comes from the compiled graph. To use the same name in both places, also pass it to the graph when you create it, as in [Using CompiledSubAgent](#using-compiledsubagent). |
 | `description` | `str` | Required. What this subagent does. |
 | `runnable` | `Runnable` | Required. A compiled LangGraph graph (must call `.compile()` first). |
+| `mode` | `"isolated"` \| `"fork"` | Optional. Defaults to `"isolated"`. Set to `"fork"` to inherit the parent's message history. The compiled graph keeps its own system prompt either way. See [Forked subagents](#forked-subagents). |
 
 ## Using SubAgent
 
@@ -171,15 +179,122 @@ If you're creating a custom LangGraph graph, make sure that the graph has a [sta
 <SubagentsCompiledSubagentJs />
 
 
+## Forked subagents
+
+By default, a subagent runs with `mode: "isolated"`: it sees only the task description you give it and has no memory of the conversation that led up to the delegation. A **forked subagent** (`mode: "fork"`) inherits the parent's conversation history and state instead.
+
+Use forked subagents when the subagent's task is to continue the work the parent already started, like a worker agent that picks up a fix the parent has already diagnosed, or a subagent that drafts the postmortem for an incident investigation. Since forking is a mode you set on the subagent itself, that's a decision you make when you define it.
+
+```mermaid
+%%{init: {"flowchart": {"subGraphTitleMargin": {"top": 12, "bottom": 4}}}}%%
+graph TD
+    Message["'Review PR #482'"]
+    Analysis["Parent already found:<br/>tokens logged in plaintext,<br/>no expiry check on refresh"]
+    Delegate["Delegate: draft comments<br/>for the issues found"]
+    Message --> Analysis --> Delegate
+
+    subgraph Isolated["`**Isolated subagent**`"]
+        IOut["Sees only the task description<br/>starts from nothing, re-reviews the diff"]
+    end
+
+    subgraph Forked["`**Forked subagent**`"]
+        FOut["Sees parent history + continuation preamble<br/>already knows the issues, writes comments directly"]
+    end
+
+    Delegate -->|task description only| Isolated
+    Delegate -->|parent history + continuation preamble| Forked
+
+    classDef process fill:#E5F4FF,stroke:#006DDD,stroke-width:2px,color:#030710
+    classDef output fill:#F6FFDB,stroke:#6E8900,stroke-width:2px,color:#2E3900
+    class Message,Analysis,Delegate process
+    class IOut,FOut output
+```
+
+
+
+<Note>
+    Subagent forking requires `deepagents>=1.13.3`. It is in [**beta**](/oss/javascript/versioning); APIs and behavior may change between releases.
+</Note>
+
+
+### Configure a forked subagent
+
+
+
+Set `mode: "fork"` on a [`SubAgent`](https://reference.langchain.com/javascript/deepagents/middleware/SubAgent) (the default is `mode: "isolated"`). You can configure these [`SubAgent`](https://reference.langchain.com/javascript/deepagents/middleware/SubAgent) fields:
+`name`, `description`, `tools`, `model`, `middleware`, `interruptOn`, `permissions`, and `responseFormat`.
+
+The fork inherits the parent's skills; setting `skills` is not supported.
+
+Leave `systemPrompt` unset to use the parent's prompt. If set, its instructions are appended to the parent's prompt, shortening the shared prefix available for prompt caching across providers. Consequently, setting a fork-specific system prompt is not recommended unless the fork needs additional instructions.
+
+By default, the fork inherits all tools passed to the parent. Set `tools` to replace those tools, not add to them. For example, a list containing one tool replaces the inherited list with that one tool. Filesystem and other middleware-provided tools are added separately.
+
+A fork does not inherit the parent's `responseFormat`. To return structured output from a fork, set `responseFormat` on its spec. Matching the parent's format keeps the two provider requests closer for prompt caching, though a cache hit is not guaranteed.
+
+<ForkedSubagentsBasicJs />
+
+
+### How it works
+
+
+
+A fork receives the parent's effective conversation history plus the delegated task description. Deep Agents removes the trailing delegation call and appends the task description with a continuation preamble. If the parent has compacted its history, the fork receives that compacted context, not every original message.
+
+
+Here, forking means inheriting context for delegated work, not copying a persisted thread's checkpoint history. The subagent receives state prepared for its invocation, with parent-only fields excluded. When it finishes, its answer returns as a normal tool result, and the parent continues.
+
+
+
+```javascript
+// What the parent has, right before delegating
+[
+  new HumanMessage("Review the changes in PR #482"),
+  new AIMessage({ content: "", tool_calls: [{ name: "read_diff", args: { path: "src/auth/session.py" } }] }),
+  new ToolMessage({ content: "- session tokens are logged in plaintext\n- no expiry check on refresh", tool_call_id: "1" }),
+  new AIMessage("Found two issues: session tokens are logged in plaintext, and there's no expiry check on refresh."),
+  new HumanMessage("Good catch. Draft review comments for those."),
+  new AIMessage({ content: "", tool_calls: [{ name: "task", args: { subagentType: "comment-writer", description: "Draft review comments for the two issues found above." } }] }),
+]
+
+// What the fork actually sees
+[
+  new HumanMessage("Review the changes in PR #482"),
+  new AIMessage({ content: "", tool_calls: [{ name: "read_diff", args: { path: "src/auth/session.py" } }] }),
+  new ToolMessage({ content: "- session tokens are logged in plaintext\n- no expiry check on refresh", tool_call_id: "1" }),
+  new AIMessage("Found two issues: session tokens are logged in plaintext, and there's no expiry check on refresh."),
+  new HumanMessage("Good catch. Draft review comments for those."),
+  new HumanMessage("Continuing as the subagent that was just invoked. Draft review comments for the two issues found above."),
+]
+```
+
+
+
+
+A fork can reuse the parent's prompt cache for the matching prefix of their requests. Changing the system prompt, tools, or earlier messages shortens that shared prefix across providers. A fork does not inherit the parent's `responseFormat`; set `responseFormat` on the fork for structured output, and match the parent's format to keep the two requests closer. Leave the fork's configuration unchanged to maximize reuse, though cache hits are not guaranteed.
+
+
+A [`CompiledSubAgent`](https://reference.langchain.com/javascript/deepagents/middleware/CompiledSubAgent) supports `mode: "fork"` too, though it keeps its own system prompt since the graph is already built.
+
+### When to use forking
+
+Compare isolated and forked modes along these dimensions:
+
+
+
+| Dimension | Isolated (default) | Forked |
+|-----------|---------------------|--------|
+| **Context** | Only the task description you pass in | The parent's effective conversation history and inherited state, plus the task description |
+| **System prompt and skills** | You set them on the subagent | Inherits skills and the parent's base prompt. An optional `systemPrompt` is appended to the parent's prompt and can reduce cache reuse. |
+| **Calling other subagents** | Can use the `task` tool | Cannot use `task`; must finish the work itself |
+| **Best for** | Focused work that needs little prior context | Continuing an investigation the parent has already started |
+
+
 ## Dynamic subagents
 
 By default, the main agent delegates to subagents through `task` tool calls (it can issue several in a single turn to run them in parallel). With an [interpreter](/oss/javascript/deepagents/interpreters) attached, the agent can instead dispatch subagents **from code**—using loops, branches, and parallel batches to fan work out across many items and synthesize the results programmatically. This is called [dynamic subagents](/oss/javascript/deepagents/dynamic-subagents).
 
 Reach for dynamic subagents when work spans many independent units (reviewing every file in a directory, triaging a batch of tickets), needs multiple perspectives, or benefits from recursive analysis.
-
-<Warning>
-    Dynamic subagents use the interpreter runtime, which is in [**beta**](/oss/javascript/versioning). APIs and lifecycle behavior may change between releases.
-</Warning>
 
 ### Enable dynamic subagents
 
@@ -257,12 +372,12 @@ Deep Agents support streaming updates from both the coordinator and every delega
 
 
 
-Use [`streamEvents`](/oss/javascript/deepagents/event-streaming) to get typed projections—separate iterators for subagents, messages, tool calls, and values—so you can consume each independently.
+Pass `subgraphs: true` to `stream()` to receive events from delegated subagents as well as from the coordinator. See [Streaming](/oss/javascript/deepagents/streaming) for stream modes, namespaces, and more patterns.
 
 
 ### Stream subagent progress
 
-The simplest pattern is to iterate `stream.subagents` to track each delegated task as it starts, runs, and completes. Each subagent handle exposes `.name`, `.messages`, `.tool_calls`, and `.output`.
+Stream LLM tokens with the `messages` stream mode. The metadata of each token names the agent that produced it under `lc_agent_name`, so you can label output by agent as delegated tasks start and run. Subagent tokens carry the subagent's name. Main agent tokens carry a name only when you pass `name` to the main agent, as this example does.
 
 
 
@@ -270,9 +385,31 @@ The simplest pattern is to iterate `stream.subagents` to track each delegated ta
 
 
 
+### Checkpoint namespace on task result
+
+When a subagent finishes with checkpointing active, the `task` tool's `ToolMessage` carries `artifact.checkpoint_ns`, the namespace the subagent saved under. Clients can load that subagent's history from the namespace instead of scanning the thread.
+
+
+
+<Note>
+    The `checkpoint_ns` artifact on task results requires `deepagents>=1.16.5`.
+</Note>
+
+
 ### LangSmith tracing
 
 As your deep agent runs, all runs executed by a subagent or the coordinator will have the agent name in their metadata under the `lc_agent_name` key—for example, `{'lc_agent_name': 'research-agent'}`. This lets you identify and filter runs by subagent in LangSmith.
+
+Subagent runs also carry an `lc_subagent_tool_call_id` metadata key that holds the ID of the `task` tool call that spawned the subagent.
+
+
+
+Use it in traces and stream metadata to tie a subagent run back to the delegation call in the parent.
+
+<Note>
+    The `lc_subagent_tool_call_id` metadata key requires `deepagents>=1.16.4`.
+</Note>
+
 
 ![LangSmith Example trace showing the metadata](/oss/images/deepagents/deepagents-langsmith.png)
 
@@ -284,43 +421,36 @@ Open the run in [LangSmith](https://smith.langchain.com?utm_source=docs&utm_medi
 
 Because each subagent's `name` is written to the `lc_agent_name` metadata key on every run it produces, you can use LangSmith's metadata filtering to isolate all runs from a specific subagent — useful for debugging, monitoring, or comparing subagent behavior over time.
 
+To narrow results to a single `task` call, filter on `lc_subagent_tool_call_id` instead of (or in addition to) `lc_agent_name`.
+
 ### Filter in the LangSmith UI
 
-1. Open your tracing project in [LangSmith](https://smith.langchain.com?utm_source=docs&utm_medium=cta&utm_campaign=langsmith-signup&utm_content=oss-deepagents-subagents).
-2. Switch the view to **Runs** on the Tracing project page to see individual spans.
+1. In the [LangSmith UI](https://smith.langchain.com?utm_source=docs&utm_medium=cta&utm_campaign=langsmith-signup&utm_content=oss-deepagents-subagents), select your agent, go to **Tracing**, and select the environment.
+2. Switch the view to **Runs** to see individual spans.
 3. Click **Add filter** and select **Metadata**.
 4. Set the **Key** to `lc_agent_name` and the **Value** to the subagent name, for example `coordinator`.
 
 ![LangSmith Runs view with a metadata filter on lc_agent_name set to coordinator](/langsmith/images/deepagents-lc-agent-name-filter.png)
 
-This shows only the runs produced by that subagent. You can save the filter as a named view for reuse. For a full reference on filtering options, see [Filter traces](/langsmith/filter-traces-in-application).
+This shows only the runs produced by that subagent. You can save the filter as a named view for reuse. For a full reference on filtering options, see [Filter traces](/langsmith/filter-traces).
 
 ### Filter programmatically with the SDK
 
-Use the `has` comparator in the LangSmith filter query language to match runs by metadata key-value pair:
+Use the `has` comparator in the LangSmith filter query language to match runs by metadata key-value pair. Replace `<environment-tracer-session-name>` with the agent environment's [`tracer_session_name`](/langsmith/create-an-agent#use-an-environment-project):
 
-```python
-from langsmith import Client
 
-client = Client()
 
-runs = client.list_runs(
-    project_name="<your-project>",
-    filter='has(metadata, \'{"lc_agent_name": "research-agent"}\')',
-)
+<SubagentsFilterRunsByNameJs />
 
-for run in runs:
-    print(run.name, run.start_time, run.status)
-```
+
+Iterate the results to print each run's name, start time, and status.
 
 To fetch runs from _any_ named subagent (excluding the main agent), filter for runs that have the `lc_agent_name` key at all:
 
-```python
-runs = client.list_runs(
-    project_name="<your-project>",
-    filter="has(metadata, 'lc_agent_name')",
-)
-```
+
+
+<SubagentsFilterRunsAnyJs />
+
 
 For the full filter query language reference, see [Trace query syntax](/langsmith/trace-query-syntax).
 
@@ -342,6 +472,27 @@ Pass `responseFormat` on the subagent config. When the subagent finishes, its st
 Without `response_format`, the parent receives the subagent's last message text as-is. With it, the parent always gets valid JSON matching the schema, which is useful when the parent needs to process the result programmatically or pass it to downstream tools.
 
 For full details on schema types and strategies (tool calling vs. provider-native), see [Structured output](/oss/javascript/langchain/structured-output).
+
+
+
+## Model refusals
+
+When a subagent's model refuses, the parent agent receives a short task result with the refusal, instead of an empty result or a failed run. The parent can then rephrase the task or continue without it:
+
+```txt
+The subagent stopped because a model refused the request. Retrying the same request is unlikely to succeed; rephrase it or continue without it.
+```
+
+For Anthropic models, the result also includes the refusal category, such as `Category: cyber.`
+
+This covers a subagent whose last message is a [`refusal` content block](/oss/javascript/langchain/messages#content-block-reference), a subagent that throws [`ModelRefusalError`](https://reference.langchain.com/javascript/langchain-core/errors/ModelRefusalError) (for example, one that uses [`modelRefusalMiddleware`](/oss/javascript/langchain/middleware/built-in#model-refusal)), and a structured output subagent whose refusal fails to parse. Async subagents report a refusal in their final message the same way. When the subagent throws, the parent does not receive any state the subagent changed before refusing.
+
+The main agent throws [`ModelRefusalError`](https://reference.langchain.com/javascript/langchain-core/errors/ModelRefusalError) when its own model refuses, because [`modelRefusalMiddleware`](https://reference.langchain.com/javascript/langchain/index/modelRefusalMiddleware) is in the [Deep Agents stack](/oss/javascript/deepagents/customization#full-stack). A [`modelFallbackMiddleware`](https://reference.langchain.com/javascript/langchain/index/modelFallbackMiddleware) you pass catches the refusal first and retries the request on the next model. See [Handle a refusal](/oss/javascript/langchain/middleware/built-in#handle-a-refusal) for ways to respond.
+
+<Note>
+Subagent refusal results require `deepagents>=1.16.4`.
+</Note>
+
 
 ## The general-purpose subagent
 
@@ -557,7 +708,7 @@ You can combine both patterns—read agent-specific settings from `runtime.conte
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/oss/deepagents/subagents.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).

@@ -1,7 +1,6 @@
 ---
 title: Dynamic subagents
 description: Use interpreters to dispatch and orchestrate Deep Agents subagents from code
-tag: "Beta"
 ---
 
 import DynamicSubagentsQuickstartPy from '/snippets/python/code-samples/dynamic-subagents-quickstart-py.mdx';
@@ -34,12 +33,8 @@ Dynamic subagents let an agent dispatch [subagents](/oss/python/deepagents/subag
 
 Use this pattern when work spans many independent units, needs multiple perspectives, or benefits from recursive analysis. For general interpreter setup, see [Interpreters](/oss/python/deepagents/interpreters).
 
-<Warning>
-    Dynamic subagents use the interpreter runtime, which is in [**beta**](/oss/python/versioning). APIs and lifecycle behavior may change between releases.
-</Warning>
-
 <Note>
-    Interpreters require `langchain-quickjs>=0.2.0` and Python `>=3.11`.
+    Interpreters require `langchain-quickjs>=0.2.0` and Python 3.11 or later.
 </Note>
 
 
@@ -306,13 +301,13 @@ Subagent dispatch is on by default whenever the agent has subagents. Disable it 
 
 - [Interpreters](/oss/python/deepagents/interpreters): QuickJS setup, programmatic tool calling, persistence, security, and middleware configuration
 - [Subagents](/oss/python/deepagents/subagents): Configure subagent names, descriptions, and system prompts
-- [Event streaming](/oss/python/deepagents/event-streaming): Stream updates from the coordinator and delegated subagents
+- [Streaming](/oss/python/deepagents/streaming): Stream updates from the coordinator and delegated subagents
 
 ---
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/oss/deepagents/dynamic-subagents.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).

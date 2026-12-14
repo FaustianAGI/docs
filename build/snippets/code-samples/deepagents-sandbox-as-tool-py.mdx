@@ -9,7 +9,7 @@
     backend = LangSmithSandbox(sandbox=ls_sandbox)
     
     agent = create_deep_agent(
-        model="google_genai:gemini-3.6-flash",
+        model="google_genai:gemini-4-hydrogen",
         backend=backend,
         system_prompt="You are a coding assistant with sandbox access. You can create and run code in the sandbox.",
     )
@@ -40,7 +40,7 @@
     backend = LangSmithSandbox(sandbox=ls_sandbox)
     
     agent = create_deep_agent(
-        model="openai:gpt-5.5",
+        model="openai:gpt-6.1-sol",
         backend=backend,
         system_prompt="You are a coding assistant with sandbox access. You can create and run code in the sandbox.",
     )
@@ -71,7 +71,7 @@
     backend = LangSmithSandbox(sandbox=ls_sandbox)
     
     agent = create_deep_agent(
-        model="anthropic:claude-sonnet-4-6",
+        model="anthropic:claude-sonnet-5",
         backend=backend,
         system_prompt="You are a coding assistant with sandbox access. You can create and run code in the sandbox.",
     )
@@ -216,3 +216,7 @@
         client.delete_sandbox(ls_sandbox.name)
     ```
 </CodeGroup>
+
+<Card title="View example trace" icon="chart-line" href="https://smith.langchain.com/public/a722282b-a800-462d-93d6-cf4065826b1c/r" arrow horizontal>
+  Open a public LangSmith run for this example.
+</Card>

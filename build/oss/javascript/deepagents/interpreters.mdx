@@ -1,7 +1,6 @@
 ---
 title: Interpreters
 description: Run lightweight code inside Deep Agents to compose tools, orchestrate subagents, and transform structured data
-tag: "Beta"
 ---
 
 import InterpretersQuickstartPy from '/snippets/javascript/code-samples/interpreters-quickstart-py.mdx';
@@ -11,6 +10,7 @@ import InterpretersPtcCallEvalJs from '/snippets/javascript/code-samples/interpr
 import InterpretersEnablePtcPy from '/snippets/javascript/code-samples/interpreters-enable-ptc-py.mdx';
 import InterpretersEnablePtcJs from '/snippets/javascript/code-samples/interpreters-enable-ptc-js.mdx';
 import InterpretersPtcParallelEvalJs from '/snippets/javascript/code-samples/interpreters-ptc-parallel-eval-js.mdx';
+import InterpretersEnableFsPy from '/snippets/javascript/code-samples/interpreters-enable-fs-py.mdx';
 import InterpretersTaskFanoutEvalJs from '/snippets/javascript/code-samples/interpreters-task-fanout-eval-js.mdx';
 import InterpretersPersistenceDefaultPy from '/snippets/javascript/code-samples/interpreters-persistence-default-py.mdx';
 import InterpretersPersistenceCheckpointerPy from '/snippets/javascript/code-samples/interpreters-persistence-checkpointer-py.mdx';
@@ -18,10 +18,6 @@ import InterpretersPersistenceCheckpointerPy from '/snippets/javascript/code-sam
 Interpreters give agents a programmable, **in-memory** workspace inside the agent loop. The agent writes code to complete a task, and the runtime executes it and returns only the relevant results. Intermediate results do not become part of the model context.
 
 Where [sandboxes](/oss/javascript/deepagents/sandboxes) are a code-first way for acting on an environment (such as running commands, installing dependencies, and editing files), interpreters are a code-first way for composing tools, preserving state, and deciding what information should return to the model.
-
-<Warning>
-    Interpreters are in [**beta**](/oss/javascript/versioning). APIs and lifecycle behavior may change between releases.
-</Warning>
 
 
 
@@ -103,12 +99,16 @@ The agent can write code like this:
 
 Code runs against [**QuickJS**](https://github.com/quickjs-ng/quickjs), a lightweight JavaScript runtime. By default, interpreter code has no access to the host filesystem, network, shell, package manager, or clock. It can compute, hold state, and write to `console.log`, `console.warn`, or `console.error`, and nothing more.
 
-Two explicit bridges extend that reach:
+Explicit bridges extend that reach:
 
 - **Tools**, through [programmatic tool calling (PTC)](#programmatic-tool-calling-ptc). Provide an allowlist of tools as async functions under the `tools` namespace. These can be the agent's own tools or standalone tools you define and pass in.
 - **Subagents**, through [dynamic subagents](/oss/javascript/deepagents/dynamic-subagents). When the agent has subagents configured, the interpreter exposes a `task()` global for dispatching them from code.
 
-Programmatic tool calling is off until you [enable it](#enable-ptc). Subagent dispatch through `task()` is on by default whenever the agent has subagents, and you can turn it off. Nothing else crosses the QuickJS boundary.
+Programmatic tool calling is off until you [enable it](#enable-ptc). Subagent dispatch through `task()` is on by default whenever the agent has subagents, and you can turn it off.
+
+
+Nothing else crosses the QuickJS boundary.
+
 
 ## Programmatic tool calling (PTC)
 
@@ -137,6 +137,8 @@ After PTC is enabled, the agent can call the allowlisted tool from interpreter c
 <Warning>
     PTC calls currently execute through the interpreter bridge and do not go through the normal tool calling path. As a result, `interruptOn` approval workflows are not enforced per PTC-invoked tool call.
 </Warning>
+
+
 
 
 ## Dynamic subagents
@@ -206,7 +208,7 @@ Every tool you expose through PTC is an outside capability that interpreter code
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/oss/deepagents/interpreters.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).

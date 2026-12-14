@@ -1,16 +1,15 @@
 ---
 title: Streaming
 description: Stream real-time updates from agent runs
+keywords: ["stream", "streaming", "stream_mode", "streamMode"]
 ---
 
 import StreamingAgentProgressJs from '/snippets/python/code-samples/streaming-agent-progress-js.mdx';
 import StreamingAgentProgressPy from '/snippets/python/code-samples/streaming-agent-progress-py.mdx';
 import StreamingReasoningTokensPy from '/snippets/python/code-samples/streaming-reasoning-tokens-py.mdx';
 import StreamingReasoningTokensJs from '/snippets/python/code-samples/streaming-reasoning-tokens-js.mdx';
-
-<Tip>
-For new applications, we recommend [event streaming](/oss/python/langchain/event-streaming)—the typed-projection API introduced in LangChain v1.3. Event streaming gives you separate iterators per projection (messages, values, tool calls, subgraphs) so you can consume them independently instead of branching on `stream_mode` chunks.
-</Tip>
+import StreamingStructuredOutputPy from '/snippets/python/code-samples/streaming-structured-output-py.mdx';
+import StreamingStructuredOutputJs from '/snippets/python/code-samples/streaming-structured-output-js.mdx';
 
 LangChain implements a streaming system to surface real-time updates.
 
@@ -70,7 +69,7 @@ content: [{'type': 'text', 'text': "San Francisco weather: It's always sunny in 
 ```
 
 <Note>
-Persisting conversation history with `thread_id` requires the agent to be configured with a [checkpointer](/oss/python/langchain/long-term-memory). On [LangSmith deployments](/langsmith/deployment) a checkpointer is provisioned automatically. Locally, pass one explicitly, for example `create_agent(..., checkpointer=InMemorySaver())`. The remaining snippets on this page omit `thread_id` for brevity, but you should pass it in production.
+Persisting conversation history with `thread_id` requires the agent to be configured with a [checkpointer](/oss/python/langchain/long-term-memory). On [LangSmith Agent Server](/langsmith/agent-server#persistence), a checkpointer is provisioned automatically. Locally, pass one explicitly, for example `create_agent(..., checkpointer=InMemorySaver())`. The remaining snippets on this page omit `thread_id` for brevity, but you should pass it in production.
 </Note>
 
 
@@ -347,6 +346,19 @@ This works the same way regardless of the model provider—LangChain normalizes 
 
 To stream reasoning tokens directly from a chat model (without an agent), see [streaming with chat models](/oss/python/langchain/models#reasoning).
 
+### Stream structured output
+
+Use the final agent state to read the validated [structured output](/oss/python/langchain/structured-output). With the [tool calling strategy](/oss/python/langchain/structured-output#tool-calling-strategy), you can also stream tool-call argument chunks as the model generates them. A chunk may contain only a JSON fragment, not a standalone JSON object. The message stream can include other tool calls, so do not use it to identify the final response.
+
+The following examples use an agent configured with the tool calling strategy. They log argument chunks from the `messages` stream mode, then read the structured response from the `values` stream mode. `values` streams full state snapshots; see [LangGraph streaming](/oss/python/langgraph/streaming) for details.
+
+<StreamingStructuredOutputPy />
+
+
+
+
+With the [provider strategy](/oss/python/langchain/structured-output#provider-strategy), read the same field from the final state. This strategy does not use a tool call to return the structured response.
+
 ### Streaming tool calls
 
 You may want to stream both:
@@ -376,7 +388,7 @@ def get_weather(city: str) -> str:
     return f"It's always sunny in {city}!"
 
 
-agent = create_agent("openai:gpt-5.5", tools=[get_weather])
+agent = create_agent("openai:gpt-6.1-sol", tools=[get_weather])
 
 
 def _render_message_chunk(token: AIMessageChunk) -> None:
@@ -446,7 +458,7 @@ class ResponseSafety(BaseModel):
     evaluation: Literal["safe", "unsafe"]
 
 
-safety_model = init_chat_model("openai:gpt-5.5")
+safety_model = init_chat_model("openai:gpt-6.1-sol")
 
 @after_agent(can_jump_to=["end"])
 def safety_guardrail(state: AgentState, runtime: Runtime) -> dict[str, Any] | None:
@@ -497,7 +509,7 @@ def get_weather(city: str) -> str:
 
 
 agent = create_agent(
-    model="openai:gpt-5.5",
+    model="openai:gpt-6.1-sol",
     tools=[get_weather],
     middleware=[safety_guardrail],  # [!code highlight]
 )
@@ -603,7 +615,7 @@ def get_weather(city: str) -> str:
 checkpointer = InMemorySaver()
 
 agent = create_agent(
-    "openai:gpt-5.5",
+    "openai:gpt-6.1-sol",
     tools=[get_weather],
     middleware=[  # [!code highlight]
         HumanInTheLoopMiddleware(interrupt_on={"get_weather": True}),  # [!code highlight]
@@ -758,7 +770,7 @@ Tool response: [{'type': 'text', 'text': "It's always sunny in San Francisco!"}]
 
 When there are multiple LLMs at any point in an agent, it's often necessary to disambiguate the source of messages as they are generated.
 
-To do this, pass a [`name`](https://reference.langchain.com/python/langchain/agents/#langchain.agents.create_agent(name)) to each agent when creating it. This name is then available in metadata via the `lc_agent_name` key when streaming in `"messages"` mode.
+To do this, pass a [`name`](https://reference.langchain.com/python/langchain/agents/create_agent) to each agent when creating it. This name is then available in metadata via the `lc_agent_name` key when streaming in `"messages"` mode.
 
 Below, we update the [streaming tool calls](#streaming-tool-calls) example:
 
@@ -787,7 +799,7 @@ def get_weather(city: str) -> str:
     return f"It's always sunny in {city}!"
 
 
-weather_model = init_chat_model("openai:gpt-5.5")
+weather_model = init_chat_model("openai:gpt-6.1-sol")
 weather_agent = create_agent(
     model=weather_model,
     tools=[get_weather],
@@ -803,7 +815,7 @@ def call_weather_agent(query: str) -> str:
     return result["messages"][-1].text
 
 
-supervisor_model = init_chat_model("openai:gpt-5.5")
+supervisor_model = init_chat_model("openai:gpt-6.1-sol")
 agent = create_agent(
     model=supervisor_model,
     tools=[call_weather_agent],
@@ -895,7 +907,7 @@ Set `streaming=False` when initializing the model.
 from langchain_openai import ChatOpenAI
 
 model = ChatOpenAI(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     streaming=False  # [!code highlight]
 )
 ```
@@ -919,7 +931,7 @@ See the [LangGraph streaming guide](/oss/python/langgraph/streaming#disable-stre
 ## v2 streaming format
 
 <Note>
-Requires LangGraph >= 1.1.
+Requires LangGraph 1.1 or later.
 </Note>
 
 Pass `version="v2"` to `stream()` or `astream()` to get a unified output format. Every chunk is a `StreamPart` dict with `type`, `ns`, and `data` keys — the same shape regardless of stream mode or number of modes:
@@ -973,7 +985,7 @@ See the [LangGraph streaming docs](/oss/python/langgraph/streaming#stream-output
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/oss/langchain/streaming.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).

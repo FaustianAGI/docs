@@ -89,7 +89,13 @@ len(vector)
 
 ## Batch
 
-You can also embed multiple strings at once for a processing speedup:
+Use `embed_documents` to embed strings in batches.
+
+<Note>
+    To get one vector per input with Gemini Embedding 2, use `langchain-google-genai` v4.2.4 or later. Earlier versions can return one [aggregated embedding](https://ai.google.dev/gemini-api/docs/embeddings#embedding-aggregation) for the entire batch.
+</Note>
+
+The following example embeds three strings:
 
 ```python
 vectors = embeddings.embed_documents(
@@ -204,7 +210,7 @@ For detailed documentation on `GoogleGenerativeAIEmbeddings` features and config
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/oss/python/integrations/embeddings/google_generative_ai.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).

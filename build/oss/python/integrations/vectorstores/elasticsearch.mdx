@@ -15,7 +15,7 @@ integration:
   ids_in_add_documents: true
 ---
 
-
+import EmbeddingTabs from '/snippets/python/embeddings-tabs-py.mdx';
 
 >[Elasticsearch](https://www.elastic.co/elasticsearch/) is a distributed, RESTful search and analytics engine, capable of performing both vector and lexical search. It is built on top of the Apache Lucene library.
 
@@ -668,13 +668,13 @@ The defaults are:
 To adjust these, you can pass in the `chunk_size` and `max_chunk_bytes` parameters to the ElasticsearchStore `add_texts` method.
 
 ```python
-    vector_store.add_texts(
-        texts,
-        bulk_kwargs={
-            "chunk_size": 50,
-            "max_chunk_bytes": 200000000
-        }
-    )
+vector_store.add_texts(
+    texts,
+    bulk_kwargs={
+        "chunk_size": 50,
+        "max_chunk_bytes": 200000000
+    }
+)
 ```
 
 # Upgrading to ElasticsearchStore
@@ -734,7 +734,7 @@ For detailed documentation of all `ElasticSearchStore` features and configuratio
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/oss/python/integrations/vectorstores/elasticsearch.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).

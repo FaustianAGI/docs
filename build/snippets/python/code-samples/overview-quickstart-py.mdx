@@ -9,7 +9,7 @@
     
     
     agent = create_deep_agent(
-        model="google_genai:gemini-3.6-flash",
+        model="google_genai:gemini-4-hydrogen",
         tools=[get_weather],
         system_prompt="You are a helpful assistant",
     )
@@ -30,7 +30,7 @@
     
     
     agent = create_deep_agent(
-        model="openai:gpt-5.5",
+        model="openai:gpt-6.1-sol",
         tools=[get_weather],
         system_prompt="You are a helpful assistant",
     )
@@ -51,7 +51,7 @@
     
     
     agent = create_deep_agent(
-        model="anthropic:claude-sonnet-4-6",
+        model="anthropic:claude-sonnet-5",
         tools=[get_weather],
         system_prompt="You are a helpful assistant",
     )
@@ -146,3 +146,7 @@
     )
     ```
 </CodeGroup>
+
+<Card title="View example trace" icon="chart-line" href="https://smith.langchain.com/public/32322acb-318b-40e0-98e6-4d2703087de0/r" arrow horizontal>
+  Open a public LangSmith run for this example.
+</Card>

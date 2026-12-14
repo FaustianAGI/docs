@@ -120,7 +120,7 @@ Keep each skill focused on a single workflow or domain; broad or overlapping ski
 
 - Subagent prompt: Guidance for delegating work with the `task` tool
 - Human-in-the-loop prompt: Usage for pausing at specified tool calls (when `interrupt_on` is set)
-- Local context prompt: Current directory and project info (CLI only)
+- Local context prompt: Current directory and project info (Deep Agents Code only)
 
 **Tools you provide**: Tools passed via the `tools` parameter get their descriptions (from the tool schema) sent to the model. You can also add [custom middleware](/oss/python/langchain/middleware) that adds tools and appends its own system prompt instructions.
 
@@ -137,6 +137,8 @@ For tools you provide, make sure to provide a clear name, description, and argum
     Unused built-in tools still send their full schemas on every turn. Use `excluded_tools` to remove tools the agent should never call (for example `write_file` or `execute` on a read-only agent). That shrinks baseline prompt size for the whole run. It is configuration, not the automatic offloading or summarization in [Context compression](#context-compression).
 
     See [Harness profiles](/oss/python/deepagents/profiles#harness-profiles) and [Running without the default filesystem tools](/oss/python/deepagents/overview#virtual-filesystem-access).
+
+    If a tool is related to a skill, you can keep the tool's schema out of the prompt until a skill needs it. For more information, see [Add tools to skills](/oss/python/deepagents/skills#add-tools-to-skills).
 </Tip>
 
 See [Overview](/oss/python/deepagents/overview#execution-environment) for built-in capabilities and [Customization](/oss/python/deepagents/customization#tools) for passing tools directly.
@@ -184,11 +186,22 @@ Use a custom state schema when your agent or middleware needs to track data that
 
 Use `state_schema` when data must be part of the agent's mutable graph state, checkpointed with the thread, or available through `runtime.state`. For immutable per-run inputs such as user IDs, credentials, or feature flags, prefer [runtime context](#runtime-context).
 
-Custom state schemas must subclass [DeepAgentState](https://reference.langchain.com/python/deepagents/graph/DeepAgentState). This preserves the built-in `DeltaChannel` reducer on `messages`, which keeps checkpoint growth linear as conversations get longer.
+Custom state schemas must subclass [DeepAgentState](https://reference.langchain.com/python/deepagents/graph/DeepAgentState). This preserves the built-in `DeltaChannel` reducer on `messages`, which keeps checkpoints much smaller for long-running sessions.
 
 <ContextEngineeringStateSchemaPy />
 
 The schema is merged with state schemas contributed by middleware. Declarative [SubAgent](https://reference.langchain.com/python/deepagents/middleware/subagents/SubAgent) specs passed to `subagents=` inherit the parent `state_schema` when Deep Agents compiles them for the `task` tool. [CompiledSubAgent](https://reference.langchain.com/python/deepagents/middleware/subagents/CompiledSubAgent) runnables and remote [AsyncSubAgent](https://reference.langchain.com/python/deepagents/middleware/async_subagents/AsyncSubAgent) specs do not inherit it because their graphs are already compiled or hosted separately. Compile those graphs with a compatible schema if they need the same state fields.
+
+
+
+
+## Delta message storage
+
+Deep Agents stores the `messages` channel as per-step deltas with a full copy every 50 updates, instead of copying the whole value into every checkpoint. This keeps checkpoints much smaller for long-running sessions. Reading the thread state returns the same complete values.
+
+Python stores both `messages` (on `DeepAgentState`) and `files` (on the filesystem middleware state) with `DeltaChannel`. See the [custom state schema](#custom-state-schema) section above.
+
+
 
 
 ## Context compression
@@ -242,6 +255,13 @@ This process has two components:
 
 This dual approach ensures the agent maintains awareness of its goals and progress (via the summary) while preserving the ability to recover text details when needed (via filesystem search).
 
+The summary reaches the model as a `HumanMessage` with [notification metadata](/oss/python/langchain/messages#notifications) whose source is `"summarization"`. A frontend can read it to show the summary differently from user messages.
+
+Summarization changes the messages sent to the model, not the persisted `state["messages"]` history. Preserving that history supports replay and evaluation.
+
+For context management in custom middleware, transform the outgoing model request rather than deleting or reordering persisted messages. Reserve history edits for intentional application behavior, not routine context compression. Editing source messages does not regenerate an existing summary.
+
+
 ![An example of summarization showing an agent's conversation history, where several steps get compacted](/oss/images/deepagents/summarization.png)
 
 **Configuration:**
@@ -251,20 +271,10 @@ This dual approach ensures the agent maintains awareness of its goals and progre
 - If any model call raises a standard [ContextOverflowError](https://reference.langchain.com/python/langchain-core/exceptions/ContextOverflowError), the deep agent immediately falls back to summarization and retry with summary + recent preserved messages
 - Older messages are summarized by the model
 
+To summarize with a different (often cheaper) model or a custom callable, pass `summarizer=` when you [override SummarizationMiddleware](/oss/python/deepagents/customization#override-a-default-middleware-instance). The primary `model` still supplies the profile and token counting. Requires `deepagents>=0.7.26`.
+
 <Tip>
-[Streaming tokens](/oss/python/deepagents/streaming#llm-tokens) from the agent will generally include tokens generated by the summarization step. You can filter out these tokens using their associated metadata:
-```python
-for chunk in agent.stream(
-    {"messages": [...]},
-    stream_mode="messages",
-    version="v2",
-):
-    token, metadata = chunk["data"]
-    if metadata.get("lc_source") == "summarization":  # [!code highlight]
-        continue
-    else:
-        ...
-```
+With `langchain>=1.4.10`, the summarization step's tokens do not appear in the [`messages` stream](/oss/python/deepagents/streaming#llm-tokens).
 </Tip>
 
 
@@ -359,7 +369,7 @@ summarization
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/oss/deepagents/context-engineering.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).

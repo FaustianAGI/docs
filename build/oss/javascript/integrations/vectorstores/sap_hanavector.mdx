@@ -732,8 +732,8 @@ Top 2 reranked results:
 For guides on how to use this vector store for retrieval-augmented generation (RAG), see the following sections:
 
 - [Tutorials](/oss/javascript/deepagents/rag)
-- [How-to: Question and answer with RAG](https://js.langchain.com/docs/how_to/#qa-with-rag)
-- [Retrieval conceptual docs](https://js.langchain.com/docs/concepts/retrieval)
+- [How-to: Question and answer with RAG](/oss/javascript/deepagents/rag)
+- [Retrieval conceptual docs](/oss/javascript/langchain/retrieval)
 
 ## Standard tables vs. custom tables with vector data
 
@@ -921,12 +921,12 @@ Add another document and perform a similarity search on the custom table.
 ```typescript
 const moreDocs = [
     new Document({
-        pageContent: "ome more text",
+        pageContent: "Some more text",
         metadata: {start: 800, end: 950, docName: "more.txt"}
     })
 ]
 
-awwait dbOwnTable.addDocuments(moreDocs);
+await dbOwnTable.addDocuments(moreDocs);
 
 const foundDocs = await dbOwnTable.similaritySearch("What's up?", 2);
 foundDocs.forEach((doc) => {
@@ -1245,7 +1245,7 @@ Let each of us here tonight in this Chamber send an unmistakable signal to Ukrai
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/oss/javascript/integrations/vectorstores/sap_hanavector.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).

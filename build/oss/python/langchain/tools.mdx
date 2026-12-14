@@ -1,5 +1,7 @@
 ---
 title: Tools
+description: Define tools that let LangChain agents fetch real-time data, execute code, query external databases, and take actions.
+keywords: ["tool", "tools", "@tool", "tool calling", "custom tools"]
 ---
 
 import ToolReturnValuesPy from '/snippets/python/code-samples/tool-return-values-py.mdx';
@@ -59,6 +61,42 @@ Type hints are **required** as they define the tool's input schema. The docstrin
 <Warning>
     Prefer `snake_case` for tool names (e.g., `web_search` instead of `Web Search`). Some model providers have issues with or reject names containing spaces or special characters with errors. Sticking to alphanumeric characters, underscores, and hyphens helps to improve compatibility across providers.
 </Warning>
+
+### Wrap an existing application
+
+When an agent needs data or actions from an existing web app, wrap that app's service layer as tools. Keep the agent graph independent of the web framework. The graph can run in the same process as the app. Pass plain inputs and outputs through tool functions. Do not pass request objects, ORM models, or framework session state into the graph.
+
+For write tools, enforce permissions in the service using a trusted caller identity from [runtime context](#context), not a model-supplied argument.
+
+```python
+from langchain.tools import tool, ToolRuntime
+
+# Existing service used by your API views or handlers
+from myapp.services import create_document
+
+
+@tool("create_document")
+def create_document_tool(
+    title: str,
+    body: str,
+    runtime: ToolRuntime,
+) -> str:
+    """Create a document in the application database.
+
+    Args:
+        title: Document title
+        body: Document body text
+    """
+    # Trusted identity from invoke-time context, not a tool argument
+    actor_id = runtime.context.user_id
+    doc = create_document(title=title, body=body, actor_id=actor_id)
+    return f"Created document {doc.id}"
+```
+
+
+
+
+Specialized domains can each expose their own tools. Coordinate them with the [subagents](/oss/python/langchain/multi-agent/subagents) pattern rather than coupling the graph to a specific web framework.
 
 ### Customize tool properties
 
@@ -166,7 +204,7 @@ Tools can access runtime information through the [`ToolRuntime`](https://referen
 | **Store** | Long-term memory - persistent data that survives across conversations | Save user preferences, maintain knowledge base |
 | **Stream Writer** | Emit real-time updates during tool execution | Show progress for long-running operations |
 | **Execution Info** | Identity and retry information for the current execution (thread ID, run ID, attempt number) | Access thread/run IDs, adjust behavior based on retry state |
-| **Server Info** | Server-specific metadata when running on LangGraph Server (assistant ID, graph ID, authenticated user) | Access assistant ID, graph ID, or authenticated user info |
+| **Server Info** | Server-specific metadata when running on LangSmith Agent Server (assistant ID, graph ID, authenticated user) | Access assistant ID, graph ID, or authenticated user info |
 | **Config** | [`RunnableConfig`](https://reference.langchain.com/python/langchain-core/runnables/config/RunnableConfig) for the execution | Access callbacks, tags, and metadata |
 | **Tool Call ID** | Unique identifier for the current tool invocation | Correlate tool calls for logs and model invocations |
 
@@ -275,10 +313,10 @@ Include a `ToolMessage` in the update so the model can see the result of the too
 Context provides immutable configuration data that is passed at invocation time. Use it for user IDs, session details, or application-specific settings that shouldn't change during a conversation.
 
 <Note>
-While `thread_id` (passed via `config={"configurable": {"thread_id": ...}}`) scopes the *conversation*: message history and checkpoints, `context` carries *per-run* data your tools and middleware read at invocation time. In production you typically pass both together: a stable `thread_id` per conversation, and a `context` object on every invoke.
+While `thread_id` (passed via `config={"configurable": {"thread_id": ...}}`) scopes the *conversation*: message history and checkpoints, `context` carries *per-run* data your tools and middleware read at invocation time. Persistence requires a [checkpointer](/oss/python/langchain/short-term-memory). In production you typically pass both a stable `thread_id` per conversation and a `context` object on every invoke.
 </Note>
 
-Access context through `runtime.context`. Pass it alongside a `thread_id` so the conversation is persisted across turns:
+Access context through `runtime.context`. Configure a [checkpointer](/oss/python/langchain/short-term-memory) and pass `context` with a stable `thread_id` so the conversation persists across invocations:
 
 <ToolRuntimeContextThreadPy />
 
@@ -297,7 +335,6 @@ Access the store through `runtime.store`. The store uses a namespace/key pattern
 </Tip>
 
 ```python expandable
-from typing import Any
 from langgraph.store.memory import InMemoryStore
 from langchain.agents import create_agent
 from langchain.tools import tool, ToolRuntime
@@ -313,13 +350,13 @@ def get_user_info(user_id: str, runtime: ToolRuntime) -> str:
 
 # Update memory
 @tool
-def save_user_info(user_id: str, user_info: dict[str, Any], runtime: ToolRuntime) -> str:
+def save_user_info(user_id: str, name: str, age: int, email: str, runtime: ToolRuntime) -> str:
     """Save user info."""
     store = runtime.store
-    store.put(("users",), user_id, user_info)
+    store.put(("users",), user_id, {"name": name, "age": age, "email": email})
     return "Successfully saved user info."
 
-model = ChatOpenAI(model="gpt-5.5")
+model = ChatOpenAI(model="gpt-6.1-sol")
 
 store = InMemoryStore()
 agent = create_agent(
@@ -403,7 +440,7 @@ Requires `deepagents>=0.5.0` (or `langgraph>=1.1.5`).
 
 ### Server info
 
-When your tool runs on LangGraph Server, access the assistant ID, graph ID, and authenticated user via `runtime.server_info`:
+When your tool runs on Agent Server, access the assistant ID, graph ID, and authenticated user via `runtime.server_info`:
 
 ```python
 from langchain.tools import tool, ToolRuntime
@@ -419,7 +456,7 @@ def get_assistant_scoped_data(runtime: ToolRuntime) -> str:
     return "done"
 ```
 
-`server_info` is `None` when the tool is not running on LangGraph Server (e.g., during local development or testing).
+`server_info` is `None` when the tool is not running on Agent Server (e.g., during local development or testing).
 
 
 
@@ -430,6 +467,31 @@ Requires `deepagents>=0.5.0` (or `langgraph>=1.1.5`).
 
 
 
+
+### Config
+
+Access callbacks, tags, and metadata for the current tool execution via `runtime.config`.
+
+For thread ID and run ID, use [`runtime.execution_info`](#execution-info) instead.
+
+```python
+from langchain.tools import tool, ToolRuntime
+
+@tool
+def log_run_tags(runtime: ToolRuntime) -> str:
+    """Log the tags for the current run."""
+    print(runtime.config.get("tags", []))  # [!code highlight]
+    return "Tags logged."
+```
+
+After registering `log_run_tags` with your agent, pass tags in `config` when you invoke it:
+
+```python
+agent.invoke(
+    {"messages": [{"role": "user", "content": "Log the run tags."}]},
+    config={"tags": ["demo"]},
+)
+```
 
 <Accordion title="Migrate from older injection patterns" id="migrate-from-older-injection-patterns">
 
@@ -540,7 +602,10 @@ Behavior:
 - Use `message.content_blocks` to read the normalized block list after the tool runs.
 - The model must support the modalities you return. Check your [model's capabilities](/oss/python/integrations/chat) before returning images, audio, or video.
 
-For block types and provider-specific requirements, see [Multimodal messages](/oss/python/langchain/messages#multimodal). MCP tools that return images or mixed content are converted the same way; see [Multimodal tool content](/oss/python/langchain/mcp#multimodal-tool-content).
+For block types and provider-specific requirements, see [Multimodal messages](/oss/python/langchain/messages#multimodal).
+
+MCP tools that return images or mixed content are converted the same way. See [Multimodal content](/oss/python/langchain/mcp/tools#multimodal-content).
+
 
 #### Return a Command
 
@@ -677,7 +742,7 @@ There are two approaches depending on whether tools are known ahead of time:
             return handler(request)
 
         agent = create_agent(
-            model="gpt-5.5",
+            model="gpt-6.1-sol",
             tools=[public_search, private_search, advanced_search],
             middleware=[state_based_tools]
         )
@@ -723,7 +788,7 @@ There are two approaches depending on whether tools are known ahead of time:
             return handler(request)
 
         agent = create_agent(
-            model="gpt-5.5",
+            model="gpt-6.1-sol",
             tools=[search_tool, analysis_tool, export_tool],
             middleware=[store_based_tools],
             context_schema=Context,
@@ -739,11 +804,18 @@ There are two approaches depending on whether tools are known ahead of time:
       <Tab title="Runtime Context">
         Filter tools based on user permissions from Runtime Context:
 
+        `user_role` is a field on your `Context` dataclass, not a built-in LangChain field.
+
+        <Note>
+        `ModelRequest[Context]` requires `langchain>=1.2.9`.
+        </Note>
+
         ```python
+        from collections.abc import Callable
         from dataclasses import dataclass
+
         from langchain.agents import create_agent
-        from langchain.agents.middleware import wrap_model_call, ModelRequest, ModelResponse
-        from typing import Callable
+        from langchain.agents.middleware import ModelRequest, ModelResponse, wrap_model_call
 
         @dataclass
         class Context:
@@ -751,8 +823,8 @@ There are two approaches depending on whether tools are known ahead of time:
 
         @wrap_model_call
         def context_based_tools(
-            request: ModelRequest,
-            handler: Callable[[ModelRequest], ModelResponse]
+            request: ModelRequest[Context],
+            handler: Callable[[ModelRequest[Context]], ModelResponse]
         ) -> ModelResponse:
             """Filter tools based on Runtime Context permissions."""
             # Read from Runtime Context: get user role
@@ -777,10 +849,16 @@ There are two approaches depending on whether tools are known ahead of time:
             return handler(request)
 
         agent = create_agent(
-            model="gpt-5.5",
+            model="gpt-6.1-sol",
             tools=[read_data, write_data, delete_data],
             middleware=[context_based_tools],
             context_schema=Context
+        )
+
+        # Invoke with runtime context
+        result = agent.invoke(
+            {"messages": [{"role": "user", "content": "Delete the records"}]},
+            context=Context(user_role="viewer")
         )
         ```
 
@@ -803,9 +881,10 @@ There are two approaches depending on whether tools are known ahead of time:
 
     When tools are discovered or created at runtime (e.g., loaded from an MCP server, generated based on user data, or fetched from a remote registry), you need to both register the tools and handle their execution dynamically.
 
-    This requires two middleware hooks:
-    1. `wrap_model_call` - Add the dynamic tools to the request
-    2. `wrap_tool_call` - Handle execution of the dynamically added tools
+    To register tools at runtime, use two middleware hooks:
+
+    1. Add the tools to the model request in `wrap_model_call`.
+    2. Provide the tool implementation in `wrap_tool_call`.
 
     ```python
     from langchain.tools import tool
@@ -835,7 +914,7 @@ There are two approaches depending on whether tools are known ahead of time:
             return handler(request)
 
     agent = create_agent(
-        model="gpt-5.5",
+        model="gpt-6.1-sol",
         tools=[get_weather],  # Only static tools registered here
         middleware=[DynamicToolMiddleware()],
     )
@@ -855,9 +934,7 @@ There are two approaches depending on whether tools are known ahead of time:
     - Tools are generated dynamically based on user data or configuration
     - You're integrating with external tool registries
 
-    <Note>
-    The `wrap_tool_call` hook is required for runtime-registered tools because the agent needs to know how to execute tools that weren't in the original tool list. Without it, the agent won't know how to invoke the dynamically added tool.
-    </Note>
+    The tool-call hook is required because the agent cannot execute a runtime-registered tool without its implementation.
 
   </Tab>
 </Tabs>
@@ -913,6 +990,30 @@ LangChain provides a large collection of prebuilt tools and toolkits for common 
 
 See the [tools and toolkits](/oss/python/integrations/tools) integration page for a complete list of available tools organized by category.
 
+## Tools from MCP servers
+
+[Model Context Protocol (MCP)](https://modelcontextprotocol.io) is an open protocol that standardizes how applications expose tools to language models. Rather than hand-authoring a tool, you connect to an MCP server and adapt the tools it advertises into LangChain tools, ready to pass to an agent like any other tool.
+
+[`MCPAdapter`](https://reference.langchain.com/python/langchain/mcp/adapter/MCPAdapter) discovers a server's tools and converts them into LangChain tools. Open the adapter, call `list_tools()`, and hand the result to [`create_agent`](https://reference.langchain.com/python/langchain/agents/factory/create_agent):
+
+```python
+from langchain.agents import create_agent
+from langchain.mcp import MCPAdapter
+
+async with MCPAdapter("https://example.com/mcp") as adapter:
+    tools = await adapter.list_tools()
+    agent = create_agent("claude-sonnet-4-6", tools)
+```
+
+<Note>
+The `langchain.mcp` namespace requires `langchain[mcp]>=1.4.0` and is in beta. The API may change.
+</Note>
+
+For transports, authentication, multiple servers, and handling tool results, see [Model Context Protocol (MCP)](/oss/python/langchain/mcp).
+
+
+
+
 ## Server-side tool use
 
 Some chat models feature built-in tools that are executed server-side by the model provider. These include capabilities like web search and code interpreters that don't require you to define or host the tool logic.
@@ -923,7 +1024,7 @@ Refer to the individual [chat model integration pages](/oss/python/integrations/
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/oss/langchain/tools.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).

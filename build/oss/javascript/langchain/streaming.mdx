@@ -1,16 +1,15 @@
 ---
 title: Streaming
 description: Stream real-time updates from agent runs
+keywords: ["stream", "streaming", "stream_mode", "streamMode"]
 ---
 
 import StreamingAgentProgressJs from '/snippets/javascript/code-samples/streaming-agent-progress-js.mdx';
 import StreamingAgentProgressPy from '/snippets/javascript/code-samples/streaming-agent-progress-py.mdx';
 import StreamingReasoningTokensPy from '/snippets/javascript/code-samples/streaming-reasoning-tokens-py.mdx';
 import StreamingReasoningTokensJs from '/snippets/javascript/code-samples/streaming-reasoning-tokens-js.mdx';
-
-<Tip>
-For new applications, we recommend [event streaming](/oss/javascript/langchain/event-streaming)—the typed-projection API introduced in LangChain v1.3. Event streaming gives you separate iterators per projection (messages, values, tool calls, subgraphs) so you can consume them independently instead of branching on `stream_mode` chunks.
-</Tip>
+import StreamingStructuredOutputPy from '/snippets/javascript/code-samples/streaming-structured-output-py.mdx';
+import StreamingStructuredOutputJs from '/snippets/javascript/code-samples/streaming-structured-output-js.mdx';
 
 LangChain implements a streaming system to surface real-time updates.
 
@@ -34,7 +33,7 @@ See the [common patterns](#common-patterns) section below for additional end-to-
 
 
 
-Pass one or more of the following stream modes as a list to the [`stream`](https://reference.langchain.com/javascript/classes/_langchain_langgraph.index.CompiledStateGraph.html#stream) method:
+Pass one or more of the following stream modes as a list to the [`stream`](https://reference.langchain.com/javascript/langchain-langgraph/index/CompiledStateGraph/stream) method:
 
 
 | Mode       | Description                                                                                                 |
@@ -47,7 +46,7 @@ Pass one or more of the following stream modes as a list to the [`stream`](https
 
 
 
-To stream agent progress, use the [`stream`](https://reference.langchain.com/javascript/classes/_langchain_langgraph.index.CompiledStateGraph.html#stream) method with `streamMode: "updates"`. This emits an event after every agent step.
+To stream agent progress, use the [`stream`](https://reference.langchain.com/javascript/langchain-langgraph/index/CompiledStateGraph/stream) method with `streamMode: "updates"`. This emits an event after every agent step.
 
 
 For example, if you have an agent that calls a tool once, you should see the following updates:
@@ -63,7 +62,7 @@ Pass a `thread_id` via `configurable` so the conversation is checkpointed and fo
 <StreamingAgentProgressJs />
 
 <Note>
-Persisting conversation history with `thread_id` requires the agent to be configured with a [checkpointer](/oss/javascript/langchain/long-term-memory). On [LangSmith deployments](/langsmith/deployment) a checkpointer is provisioned automatically. Locally, pass one explicitly, for example `createAgent({ ..., checkpointer: new MemorySaver() })`. The remaining snippets on this page omit `thread_id` for brevity, but you should pass it in production.
+Persisting conversation history with `thread_id` requires the agent to be configured with a [checkpointer](/oss/javascript/langchain/long-term-memory). On [LangSmith Agent Server](/langsmith/agent-server#persistence), a checkpointer is provisioned automatically. Locally, pass one explicitly, for example `createAgent({ ..., checkpointer: new MemorySaver() })`. The remaining snippets on this page omit `thread_id` for brevity, but you should pass it in production.
 </Note>
 
 
@@ -242,6 +241,19 @@ This works the same way regardless of the model provider—LangChain normalizes 
 
 To stream reasoning tokens directly from a chat model (without an agent), see [streaming with chat models](/oss/javascript/langchain/models#reasoning).
 
+### Stream structured output
+
+Use the final agent state to read the validated [structured output](/oss/javascript/langchain/structured-output). With the [tool calling strategy](/oss/javascript/langchain/structured-output#tool-calling-strategy), you can also stream tool-call argument chunks as the model generates them. A chunk may contain only a JSON fragment, not a standalone JSON object. The message stream can include other tool calls, so do not use it to identify the final response.
+
+The following examples use an agent configured with the tool calling strategy. They log argument chunks from the `messages` stream mode, then read the structured response from the `values` stream mode. `values` streams full state snapshots; see [LangGraph streaming](/oss/javascript/langgraph/streaming) for details.
+
+
+
+<StreamingStructuredOutputJs />
+
+
+With the [provider strategy](/oss/javascript/langchain/structured-output#provider-strategy), read the same field from the final state. This strategy does not use a tool call to return the structured response.
+
 
 
 ## Disable streaming
@@ -260,7 +272,7 @@ Set `streaming: false` when initializing the model.
 import { ChatOpenAI } from "@langchain/openai";
 
 const model = new ChatOpenAI({
-  model: "gpt-5.5",
+  model: "gpt-6.1-sol",
   streaming: false,  // [!code highlight]
 });
 ```
@@ -294,7 +306,7 @@ See the [LangGraph streaming guide](/oss/javascript/langgraph/streaming#disable-
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/oss/langchain/streaming.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).

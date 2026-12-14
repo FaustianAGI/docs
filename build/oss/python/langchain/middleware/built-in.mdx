@@ -3,9 +3,17 @@ title: Prebuilt middleware
 description: Prebuilt middleware for common agent use cases
 ---
 
+import MiddlewareSubagentCompiledJs from '/snippets/python/code-samples/middleware-subagent-compiled-js.mdx';
+import MiddlewareSubagentCompiledPy from '/snippets/python/code-samples/middleware-subagent-compiled-py.mdx';
+import MiddlewareSubagentJs from '/snippets/python/code-samples/middleware-subagent-js.mdx';
+import MiddlewareSubagentPy from '/snippets/python/code-samples/middleware-subagent-py.mdx';
 import RubricConfigurePy from '/snippets/python/code-samples/rubric-configure-py.mdx';
 
-LangChain and [Deep Agents](/oss/python/deepagents/overview) provide prebuilt middleware for common use cases. Each middleware is production-ready and configurable for your specific needs.
+LangChain provides prebuilt middleware for common use cases. Each middleware is production-ready and configurable for your specific needs.
+
+<Note>
+Using [Deep Agents](/oss/python/deepagents/overview) (`create_deep_agent` / `createDeepAgent`)? Middleware is added through the [customization](/oss/python/deepagents/customization#middleware) API instead.
+</Note>
 
 ## Provider-agnostic middleware
 
@@ -17,6 +25,7 @@ The following middleware work with any LLM provider:
 | [Tool retry](#tool-retry) | Automatically retry failed tool calls with exponential backoff. |
 | [Model retry](#model-retry) | Automatically retry failed model calls with exponential backoff. |
 | [Model fallback](#model-fallback) | Automatically fallback to alternative models when primary fails. |
+| [Model refusal](#model-refusal) | Raise an error when the model refuses, instead of treating the refusal as a final answer. |
 | [Summarization](#summarization) | Automatically summarize conversation history when approaching token limits. |
 | [Human-in-the-loop](#human-in-the-loop) | Pause execution for human approval of tool calls. |
 | [Model call limit](#model-call-limit) | Limit the number of model calls to prevent excessive costs. |
@@ -24,11 +33,13 @@ The following middleware work with any LLM provider:
 | [PII detection](#pii-detection) | Detect and handle Personally Identifiable Information (PII). |
 | [To-do list](#to-do-list) | Equip agents with task planning and tracking capabilities. |
 | [LLM tool selector](#llm-tool-selector) | Use an LLM to select relevant tools before calling main model. |
-| [Provider tool search](#provider-tool-search) | Defer tools behind providers' server-side tool search, surfacing them on demand. |
+| [Model router](#model-router) | Use a decision model to choose the model for each agent run. |
+| [Auto mode](#auto-mode) | Use a decision model to block risky tool calls before they run. |
+| [Tool search](#tool-search) | Discover deferred tools on demand without sending every tool schema to the model. |
 | [Shell tool](#shell-tool) | Expose a persistent shell session to agents for command execution. |
 | [Filesystem](#filesystem-middleware) | Provide agents with a filesystem for storing context and long-term memories. |
 | [Subagent](#subagent) | Add the ability to spawn subagents. |
-| [Rubric grading (Beta)](#rubric-grading) | Apply LLM-as-a-judge grading so agents self-evaluate and iterate until a rubric is satisfied. |
+| [Rubric grading](#rubric-grading) | Apply LLM-as-a-judge grading so agents self-evaluate and iterate until a rubric is satisfied. |
 | [File search](#file-search) | Provide Glob and Grep search tools over filesystem files. |
 | [Context editing](#context-editing) | Manage conversation context by trimming or clearing tool uses. |
 | [LLM tool emulator](#llm-tool-emulator) | Emulate tool execution using an LLM for testing purposes. |
@@ -46,7 +57,7 @@ Catch exceptions raised during tool execution and convert them into error `ToolM
 - Preventing unexpected tool exceptions from crashing the agent.
 
 <Note>
-Tool error middleware does not automatically retry failed calls. For retries, compose with [Tool retry](#tool-retry) middleware placed *inner* (earlier in the `middleware` list) and configured with `on_failure="error"` so that exceptions reach the tool error middleware. See the [full example](#tool-error-full-example) below.
+Tool error middleware does not automatically retry failed calls. For retries, compose with [Tool retry](#tool-retry) middleware placed *inner* (later in the `middleware` list) and configured with `on_failure="error"` so that exceptions reach the tool error middleware. See the [full example](#tool-error-full-example) below.
 </Note>
 
 **API reference:** [`ToolErrorMiddleware`](https://reference.langchain.com/python/langchain/agents/middleware/tool_error/ToolErrorMiddleware)
@@ -57,7 +68,7 @@ Tool error middleware does not automatically retry failed calls. For retries, co
 
 ```python
 from langchain.agents import create_agent
-from langchain.agents.middleware import ToolErrorMiddleware
+from langchain.agents.middleware import ToolErrorMiddleware, ToolCallRequest
 
 
 def on_error(exc: Exception, request: ToolCallRequest) -> str | None:
@@ -67,7 +78,7 @@ def on_error(exc: Exception, request: ToolCallRequest) -> str | None:
 
 
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[your_tools],
     middleware=[ToolErrorMiddleware(on_error)],
 )
@@ -95,7 +106,7 @@ The `on_error` handler receives the exception and the `ToolCallRequest` (which i
 
 ```python
 from langchain.agents import create_agent
-from langchain.agents.middleware import ToolErrorMiddleware, ToolRetryMiddleware
+from langchain.agents.middleware import ToolErrorMiddleware, ToolRetryMiddleware, ToolCallRequest
 
 
 def on_error(exc: Exception, request: ToolCallRequest) -> str | None:
@@ -114,18 +125,18 @@ async def aon_error(exc: Exception, request: ToolCallRequest) -> str | None:
 
 
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[search_tool, database_tool],
     middleware=[
         # Place retry inner so exceptions reach ToolErrorMiddleware after retries are exhausted
-        ToolRetryMiddleware(max_retries=3, on_failure="error"),
         ToolErrorMiddleware(on_error=on_error, tools=["search_tool"]),
+        ToolRetryMiddleware(max_retries=3, on_failure="error"),
     ],
 )
 
 # Async-only: pass aon_error alone (do not pass on_error)
 async_agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[api_tool],
     middleware=[ToolErrorMiddleware(aon_error=aon_error)],
 )
@@ -153,7 +164,7 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import ToolRetryMiddleware
 
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[search_tool, database_tool],
     middleware=[
         ToolRetryMiddleware(
@@ -178,8 +189,8 @@ agent = create_agent(
     Optional list of tools or tool names to apply retry logic to. If `None`, applies to all tools.
 </ParamField>
 
-<ParamField body="retry_on" type="tuple[type[Exception], ...] | callable" default="(Exception,)">
-    Either a tuple of exception types to retry on, or a callable that takes an exception and returns `True` if it should be retried. By default, all exceptions are retried. Exceptions that do not match propagate immediately and are not handled by `on_failure`.
+<ParamField body="retry_on" type="tuple[type[Exception], ...] | callable" default="default_retry_on">
+    Either a tuple of exception types to retry on, or a callable that takes an exception and returns `True` if it should be retried. With `langchain>=1.3.16`, the default retries retryable [model errors](/oss/python/langchain/models#model-exceptions) and all unclassified exceptions, and no longer retries model errors marked non-retryable.
 </ParamField>
 
 <ParamField body="on_failure" type="string | callable" default="continue">
@@ -236,7 +247,7 @@ from langchain.agents.middleware import ToolRetryMiddleware
 
 
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[search_tool, database_tool, api_tool],
     middleware=[
         ToolRetryMiddleware(
@@ -258,6 +269,8 @@ agent = create_agent(
 
 </Accordion>
 
+
+
 ### Model retry
 
 Automatically retry failed model calls with configurable exponential backoff. Model retry is useful for the following:
@@ -273,7 +286,7 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import ModelRetryMiddleware
 
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[search_tool, database_tool],
     middleware=[
         ModelRetryMiddleware(
@@ -294,8 +307,8 @@ agent = create_agent(
     Maximum number of retry attempts after the initial call (3 total attempts with default)
 </ParamField>
 
-<ParamField body="retry_on" type="tuple[type[Exception], ...] | callable" default="(Exception,)">
-    Either a tuple of exception types to retry on, or a callable that takes an exception and returns `True` if it should be retried.
+<ParamField body="retry_on" type="tuple[type[Exception], ...] | callable" default="default_retry_on">
+    Either a tuple of exception types to retry on, or a callable that takes an exception and returns `True` if it should be retried. With `langchain>=1.3.16`, the default retries retryable [model errors](/oss/python/langchain/models#model-exceptions) and all unclassified exceptions, and no longer retries model errors marked non-retryable.
 </ParamField>
 
 <ParamField body="on_failure" type="string | callable" default="continue">
@@ -337,7 +350,7 @@ from langchain.agents.middleware import ModelRetryMiddleware
 
 # Basic usage with default settings (2 retries, exponential backoff)
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[search_tool],
     middleware=[ModelRetryMiddleware()],
 )
@@ -422,12 +435,12 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import ModelFallbackMiddleware
 
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[],
     middleware=[
         ModelFallbackMiddleware(
             "gpt-5.4-mini",
-            "claude-3-5-sonnet-20241022",
+            "claude-sonnet-4-6",
         ),
     ],
 )
@@ -451,10 +464,153 @@ agent = create_agent(
     Additional fallback models to try in order if previous models fail
 </ParamField>
 
+<ParamField body="fallback_on" type="tuple[type[Exception], ...] | Callable[[Exception], bool]" default="(Exception,)">
+    Requires `langchain>=1.6.0`. Exception types that trigger a switch to the next model, or a synchronous predicate that receives the exception and returns `True` to advance. Non-matching exceptions propagate immediately without trying the remaining fallbacks. LangGraph control-flow exceptions always propagate without consulting this filter. Applies to both sync and async calls.
+
+    ```python
+    # Tuple of exception types
+    ModelFallbackMiddleware("gpt-6.1-terra", fallback_on=(TimeoutError, ConnectionError))
+
+    # Synchronous predicate
+    def should_fallback(exc: Exception) -> bool:
+        return isinstance(exc, (TimeoutError, ConnectionError))
+
+    ModelFallbackMiddleware("gpt-6.1-terra", fallback_on=should_fallback)
+    ```
+</ParamField>
+
 
 
 
 </Accordion>
+
+### Model refusal
+
+<Note>
+    `ModelRefusalMiddleware` requires `langchain>=1.4.9`.
+</Note>
+
+Raise [`ModelRefusalError`](https://reference.langchain.com/python/langchain-core/exceptions/ModelRefusalError) when the model refuses, instead of returning the refusal as the agent's final answer. Providers report a refusal, such as a safety-policy refusal, as a successful response, so without this middleware the agent run ends as if it succeeded. Model refusal is useful for the following:
+
+- Failing a run clearly when the model refuses.
+- Retrying a refused request on another model with [Model fallback](#model-fallback).
+
+The middleware checks each model response for a [`refusal` content block](/oss/python/langchain/messages#content-block-reference), which OpenAI, Anthropic, and Gemini models produce. It also catches refusals that fail to parse under a structured `response_format`. It does not detect refusals the model writes as ordinary text.
+
+```python
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelFallbackMiddleware, ModelRefusalMiddleware
+
+agent = create_agent(
+    model="claude-sonnet-5-5",
+    tools=[],
+    middleware=[
+        ModelFallbackMiddleware("gpt-6.1-sol"),
+        ModelRefusalMiddleware(),
+    ],
+)
+```
+
+List [`ModelRefusalMiddleware`](https://reference.langchain.com/python/langchain/agents/middleware/model_refusal/ModelRefusalMiddleware) after [`ModelFallbackMiddleware`](https://reference.langchain.com/python/langchain/agents/middleware/model_fallback/ModelFallbackMiddleware) so the fallback catches the error and retries on the next model. `ModelRetryMiddleware` does not retry refusals. When streaming, text the model sends before refusing can reach the client before the middleware raises.
+
+#### Handle a refusal
+
+Choose how your application responds when the model refuses:
+
+<AccordionGroup>
+
+<Accordion title="Catch the error and continue">
+
+Catch [`ModelRefusalError`](https://reference.langchain.com/python/langchain-core/exceptions/ModelRefusalError) where you invoke the agent. The refused reply is not saved to the thread, so the next message continues the conversation normally, on the same model or a different one:
+
+```python
+from langchain.agents import create_agent
+from langchain.agents.middleware import ModelRefusalMiddleware
+from langchain_core.exceptions import ModelRefusalError
+from langgraph.checkpoint.memory import InMemorySaver
+
+agent = create_agent(
+    model="claude-sonnet-5-5",
+    tools=[],
+    middleware=[ModelRefusalMiddleware()],
+    checkpointer=InMemorySaver(),
+)
+config = {"configurable": {"thread_id": "1"}}
+
+try:
+    agent.invoke({"messages": [{"role": "user", "content": "..."}]}, config)
+except ModelRefusalError as error:
+    print(error)  # Tell the user the request was refused
+
+# The thread is still usable
+agent.invoke({"messages": [{"role": "user", "content": "Try something else"}]}, config)
+```
+
+</Accordion>
+
+<Accordion title="Fall back to another model">
+
+List [`ModelFallbackMiddleware`](https://reference.langchain.com/python/langchain/agents/middleware/model_fallback/ModelFallbackMiddleware) before `ModelRefusalMiddleware`, as in the example above. When the model refuses, the request is retried on the next model, which can be from the same provider or a different one. A fallback model can still refuse the same request, so combine this with one of the other options for when every model refuses.
+
+</Accordion>
+
+<Accordion title="Reply to the user after fallback">
+
+To reply to the user instead of failing the run when every model refuses, add a middleware before `ModelFallbackMiddleware` that catches the error:
+
+```python
+from typing import Callable
+
+from langchain.agents import create_agent
+from langchain.agents.middleware import (
+    ModelFallbackMiddleware,
+    ModelRefusalMiddleware,
+    ModelRequest,
+    ModelResponse,
+    wrap_model_call,
+)
+from langchain.messages import AIMessage
+from langchain_core.exceptions import ModelRefusalError
+
+
+@wrap_model_call
+def reply_on_refusal(
+    request: ModelRequest,
+    handler: Callable[[ModelRequest], ModelResponse],
+) -> ModelResponse:
+    try:
+        return handler(request)
+    except ModelRefusalError:
+        # Every model refused: reply to the user instead of failing the run
+        return ModelResponse(result=[AIMessage("I cannot help with that request.")])
+
+
+agent = create_agent(
+    model="claude-sonnet-5-5",
+    tools=[],
+    middleware=[
+        reply_on_refusal,
+        ModelFallbackMiddleware("gpt-6.1-sol"),
+        ModelRefusalMiddleware(),
+    ],
+)
+```
+
+When `claude-sonnet-5-5` refuses, the request falls back to `gpt-6.1-sol`. If that model also refuses, `reply_on_refusal` returns the message.
+
+</Accordion>
+
+<Accordion title="Write custom handling">
+
+For other handling, such as recording the refusal in state or calling `interrupt()` to ask a human how to continue, skip `ModelRefusalMiddleware` and check each response for a [`refusal` content block](/oss/python/langchain/messages#content-block-reference) in your own middleware. See [Custom middleware](/oss/python/langchain/middleware/custom).
+
+</Accordion>
+
+</AccordionGroup>
+
+
+
+
 
 ### Summarization
 
@@ -474,7 +630,7 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import SummarizationMiddleware
 
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[your_weather_tool, your_calculator_tool],
     middleware=[
         SummarizationMiddleware(
@@ -501,7 +657,7 @@ agent = create_agent(
         "max_input_tokens": 100_000,
         # ...
     }
-    model = init_chat_model("gpt-5.5", profile=custom_profile)
+    model = init_chat_model("gpt-6.1-sol", profile=custom_profile)
     ```
 </Tip>
 
@@ -551,10 +707,6 @@ agent = create_agent(
     Maximum number of tokens to include when generating the summary. Messages will be trimmed to fit this limit before summarization.
 </ParamField>
 
-<ParamField body="summary_prefix" type="string" deprecated>
-    **Deprecated:** Use `summary_prompt` to provide the full prompt instead.
-</ParamField>
-
 <ParamField body="max_tokens_before_summary" type="number" deprecated>
     **Deprecated:** Use `trigger: ("tokens", value)` instead. Token threshold for triggering summarization.
 </ParamField>
@@ -590,7 +742,7 @@ from langchain.agents.middleware import SummarizationMiddleware
 
 # Single condition: trigger if tokens >= 4000
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[your_weather_tool, your_calculator_tool],
     middleware=[
         SummarizationMiddleware(
@@ -603,7 +755,7 @@ agent = create_agent(
 
 # Multiple conditions: trigger if number of tokens >= 3000 OR messages >= 6
 agent2 = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[your_weather_tool, your_calculator_tool],
     middleware=[
         SummarizationMiddleware(
@@ -619,7 +771,7 @@ agent2 = create_agent(
 
 # AND logic: trigger only when tokens >= 4000 AND messages >= 10
 agent3 = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[your_weather_tool, your_calculator_tool],
     middleware=[
         SummarizationMiddleware(
@@ -633,7 +785,7 @@ agent3 = create_agent(
 # Combine AND and OR: trigger if (tokens >= 5000 AND messages >= 3)
 # OR (tokens >= 3000 AND messages >= 6)
 agent4 = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[your_weather_tool, your_calculator_tool],
     middleware=[
         SummarizationMiddleware(
@@ -649,7 +801,7 @@ agent4 = create_agent(
 
 # Using fractional limits
 agent5 = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[your_weather_tool, your_calculator_tool],
     middleware=[
         SummarizationMiddleware(
@@ -676,6 +828,10 @@ Pause agent execution for human approval, editing, or rejection of tool calls be
 
 **API reference:** [`HumanInTheLoopMiddleware`](https://reference.langchain.com/python/langchain/agents/middleware/human_in_the_loop/HumanInTheLoopMiddleware)
 
+The middleware pauses once per model turn by default. Set `interrupt_mode="per_call"` to pause once per tool call, with each interrupt answered by its ID. See [Set the interrupt mode](/oss/python/langchain/human-in-the-loop#set-the-interrupt-mode).
+
+
+
 
 <Warning>
     Human-in-the-loop middleware requires a [checkpointer](/oss/python/langgraph/checkpointers#checkpoints) to maintain state across interruptions.
@@ -696,7 +852,7 @@ def your_send_email_tool(recipient: str, subject: str, body: str) -> str:
     return f"Email sent to {recipient} with subject '{subject}'"
 
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[your_read_email_tool, your_send_email_tool],
     checkpointer=InMemorySaver(),
     middleware=[
@@ -742,7 +898,7 @@ from langchain.agents.middleware import ModelCallLimitMiddleware
 from langgraph.checkpoint.memory import InMemorySaver
 
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     checkpointer=InMemorySaver(),  # Required for thread limiting
     tools=[],
     middleware=[
@@ -801,7 +957,7 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import ToolCallLimitMiddleware
 
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[search_tool, database_tool],
     middleware=[
         # Global limit
@@ -877,7 +1033,7 @@ database_limiter = ToolCallLimitMiddleware(tool_name="query_database", thread_li
 strict_limiter = ToolCallLimitMiddleware(tool_name="scrape_webpage", run_limit=2, exit_behavior="error")
 
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[search_tool, database_tool, scraper_tool],
     middleware=[global_limiter, search_limiter, database_limiter, strict_limiter],
 )
@@ -898,7 +1054,7 @@ Detect and handle Personally Identifiable Information (PII) in conversations usi
 - Any application handling sensitive user data.
 
 <Note>
-With `apply_to_output=True`, `PIIMiddleware` also redacts streamed wire output—text deltas, tool-call args, tool outputs, and state snapshots—via a registered stream transformer. Requires `langchain>=1.3.2`. See [Register transformers on middleware](/oss/python/langchain/event-streaming#register-transformers-on-middleware).
+With `apply_to_output=True`, `PIIMiddleware` checks the last AI message after each model call and applies the strategy to it in the agent state, so the final result and later model calls see the redacted text. Output from `stream()` is not redacted: the model's tokens in the `messages` stream mode, the model step's entry in the `updates` stream mode, and the `values` snapshot taken before the check still contain the original text.
 </Note>
 
 **API reference:** [`PIIMiddleware`](https://reference.langchain.com/python/langchain/agents/middleware/pii/PIIMiddleware)
@@ -908,7 +1064,7 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import PIIMiddleware
 
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[],
     middleware=[
         PIIMiddleware("email", strategy="redact", apply_to_input=True),
@@ -931,14 +1087,15 @@ You can create custom PII types by providing a `detector` parameter. This allows
 1. **Custom function** - Complex detection logic with validation
 
 ```python
-from langchain.agents import create_agent
-from langchain.agents.middleware import PIIMiddleware
 import re
+
+from langchain.agents import create_agent
+from langchain.agents.middleware import PIIMatch, PIIMiddleware
 
 
 # Method 1: Regex pattern string
 agent1 = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[],
     middleware=[
         PIIMiddleware(
@@ -951,7 +1108,7 @@ agent1 = create_agent(
 
 # Method 2: Compiled regex pattern
 agent2 = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[],
     middleware=[
         PIIMiddleware(
@@ -963,13 +1120,9 @@ agent2 = create_agent(
 )
 
 # Method 3: Custom detector function
-def detect_ssn(content: str) -> list[dict[str, str | int]]:
-    """Detect SSN with validation.
-
-    Returns a list of dictionaries with 'text', 'start', and 'end' keys.
-    """
-    import re
-    matches = []
+def detect_ssn(content: str) -> list[PIIMatch]:
+    """Detect SSNs with validation."""
+    matches: list[PIIMatch] = []
     pattern = r"\d{3}-\d{2}-\d{4}"
     for match in re.finditer(pattern, content):
         ssn = match.group(0)
@@ -977,14 +1130,15 @@ def detect_ssn(content: str) -> list[dict[str, str | int]]:
         first_three = int(ssn[:3])
         if first_three not in [0, 666] and not (900 <= first_three <= 999):
             matches.append({
-                "text": ssn,
+                "type": "ssn",
+                "value": ssn,
                 "start": match.start(),
                 "end": match.end(),
             })
     return matches
 
 agent3 = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[],
     middleware=[
         PIIMiddleware(
@@ -1003,11 +1157,19 @@ agent3 = create_agent(
 
 The detector function must accept a string (content) and return matches:
 
-Returns a list of dictionaries with `text`, `start`, and `end` keys:
+Returns a list of `PIIMatch` objects:
 ```python
-def detector(content: str) -> list[dict[str, str | int]]:
+from langchain.agents.middleware import PIIMatch
+
+
+def detector(content: str) -> list[PIIMatch]:
     return [
-        {"text": "matched_text", "start": 0, "end": 12},
+        {
+            "type": "custom_type",
+            "value": "matched_text",
+            "start": 0,
+            "end": 12,
+        },
         # ... more matches
     ]
 ```
@@ -1047,7 +1209,7 @@ def detector(content: str) -> list[dict[str, str | int]]:
 </ParamField>
 
 <ParamField body="apply_to_output" type="boolean" default="False">
-    Check AI messages after model call. With `langchain>=1.3.2`, also redacts streamed wire output (text deltas, tool-call args, tool outputs, state snapshots) via a registered stream transformer. See [event streaming](/oss/python/langchain/event-streaming#register-transformers-on-middleware).
+    Check AI messages after model call. Redaction applies to the agent state, not to output already streamed with `stream()`.
 </ParamField>
 
 <ParamField body="apply_to_tool_results" type="boolean" default="False">
@@ -1077,7 +1239,7 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import TodoListMiddleware
 
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[read_file, write_file, run_tests],
     middleware=[TodoListMiddleware()],
 )
@@ -1125,7 +1287,7 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import LLMToolSelectorMiddleware
 
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[tool1, tool2, tool3, tool4, tool5, ...],
     middleware=[
         LLMToolSelectorMiddleware(
@@ -1160,70 +1322,342 @@ agent = create_agent(
     Tool names to always include regardless of selection. These do not count against the max_tools limit.
 </ParamField>
 
+<ParamField body="max_retries" type="number" default="1">
+    Maximum number of retry attempts after the initial call if the selection model returns a malformed response (not a dict with a `tools` list). Must be `>= 0`.
+</ParamField>
+
+<ParamField body="on_parsing_failure" type="'error' | 'none' | 'all' | list[string] | callable" default="error">
+    Behavior once `max_retries` is exhausted and the response is still malformed:
+
+    - `'error'`: Raise a `ValueError`.
+    - `'none'`: Select no tools.
+    - `'all'`: Select every available tool.
+    - A list of tool names to fall back to.
+    - A callable that takes the last (malformed) response and returns the tool names to use.
+
+    Fallback tools are not capped by `max_tools`.
+</ParamField>
+
 
 
 
 </Accordion>
 
-
-### Provider tool search
-
-Defer selected tools behind model providers' server-side tool search, so the model discovers them on demand instead of receiving every tool schema up front. Provider tool search is useful for:
-
-- Reducing context bloat when using many tools.
-- Improving tool selection accuracy by surfacing only relevant tools.
+### Model router
 
 <Note>
-    Requires a model with server-side tool search support: Anthropic (Claude Sonnet 4+/Opus 4+/Haiku 4.5+) or OpenAI (gpt-5.5+). Other providers raise a `ValueError`.
+`ModelRouterMiddleware` is in beta and requires `langchain>=1.5.0`. Its API may change without notice.
 </Note>
 
-**API reference:** [`ProviderToolSearchMiddleware`](https://reference.langchain.com/python/langchain/agents/middleware/provider_tool_search/ProviderToolSearchMiddleware)
+Choose the model for each agent run with a decision model. Before the run starts, the middleware asks the decision model to pick one of your named `ModelChoice` entries based on the latest human message, then uses that model for every model call in the run. The answer is stored in agent state as `model_route`.
 
 ```python
 from langchain.agents import create_agent
-from langchain.agents.middleware import ProviderToolSearchMiddleware
+from langchain.agents.middleware import ModelChoice, ModelRouterMiddleware
+from langchain_typesafe import TypeSafeClassifier
+
+router = ModelRouterMiddleware(
+    classifier=TypeSafeClassifier(),
+    choices={
+        "fast": ModelChoice(
+            model="openai:gpt-6-luna",
+            criteria="Direct lookups, extraction, and localized changes with explicit targets.",
+        ),
+        "powerful": ModelChoice(
+            model="openai:gpt-6.1-sol",
+            criteria="Architecture, novel root-cause reasoning, and high-stakes decisions.",
+        ),
+    },
+    instructions="Choose the least costly model that can complete the task safely.",
+)
+
+agent = create_agent("openai:gpt-6-luna", middleware=[router])
+```
+
+<Accordion title="Configuration options">
+
+<ParamField body="choices" type="Mapping[str, ModelChoice]" required>
+    Named model choices. Each key is the route label the decision model selects, and each value is a `ModelChoice` with two fields:
+
+    - `model` (`str | BaseChatModel`): A model identifier string accepted by [`init_chat_model`](https://reference.langchain.com/python/langchain/chat_models/base/init_chat_model) or a `BaseChatModel` instance. An instance is used as is.
+    - `criteria`: A description of the tasks the model suits. Can be a string or any other JSON-compatible value.
+
+    Must contain at least one choice.
+</ParamField>
+
+<ParamField body="instructions" type="str | dict | list" required>
+    Instructions the decision model follows when selecting a route.
+</ParamField>
+
+<ParamField body="classifier" type="BaseDecisionModel" required>
+    Decision model that selects a route. If it raises an error, the error propagates and the run ends instead of falling back to another model.
+</ParamField>
+
+</Accordion>
+
+The router routes on the latest human message and raises a `ValueError` if the agent state has none.
+
+
+### Auto mode
+
+<Note>
+`AutoModeMiddleware` is in beta and requires `langchain>=1.5.0`. Its API may change without notice.
+</Note>
+
+Block risky tool calls with a decision model. Before each call to a tool you list, the middleware asks the decision model for the probability that the call is risky or not authorized by the user. Calls with a probability of `0.5` or higher return an error `ToolMessage` instead of running. Tools you do not list run without classification. Auto mode blocks calls; to have a person approve them, use [Human-in-the-loop](#human-in-the-loop).
+
+```python
+from langchain.agents import create_agent
+from langchain.agents.middleware import AutoModeMiddleware
+from langchain.tools import tool
+from langchain_typesafe import TypeSafeClassifier
+
+
+@tool
+def delete_all_backups() -> str:
+    """Delete every backup. This action cannot be undone."""
+    return "Backups deleted."
+
 
 agent = create_agent(
-    model="anthropic:claude-opus-4-8",
-    tools=[get_weather, lookup_order],
+    "openai:gpt-6.1-sol",
+    tools=[delete_all_backups],
     middleware=[
-        ProviderToolSearchMiddleware(searchable_tools=["lookup_order"]),
+        AutoModeMiddleware(
+            tools=[delete_all_backups],
+            classifier=TypeSafeClassifier(),
+        )
     ],
 )
 ```
 
 <Accordion title="Configuration options">
 
-<ParamField body="searchable_tools" type="list[str | BaseTool]">
-    Tools to defer behind the provider's tool search, given by name or instance. Deferred tools are withheld from the model until its search surfaces them. Tools constructed with `extras={"defer_loading": True}` are deferred regardless of this option; if `searchable_tools` is omitted, only those pre-marked tools are deferred.
+<ParamField body="tools" type="list[str | BaseTool]" required>
+    Tool names or `BaseTool` instances to classify before they run. Tools not listed run without classification. Must contain at least one tool.
+</ParamField>
+
+<ParamField body="classifier" type="BaseDecisionModel" required>
+    Decision model that classifies each call. It receives the proposed tool call (`id`, `name`, and `args`), the tool description, and up to the 30 most recent messages. If it raises an error, the error propagates and the tool does not run.
+</ParamField>
+
+<ParamField body="instructions" type="str">
+    Classification instructions sent to the decision model. Uses built-in instructions if not specified. The built-in instructions treat destructive actions, credential access, external sharing, and actions the user did not clearly authorize as risky.
+</ParamField>
+
+<ParamField body="criteria" type="NoulCriteria | None" default="None">
+    Descriptions of the blocked outcome (`true`) and the allowed outcome (`false`). If not specified, no criteria are sent and the decision model relies on `instructions`.
 </ParamField>
 
 </Accordion>
 
-<Accordion title="Full example">
 
-The middleware opts-in all tools included in `searchable_tools` for deferral and search. A tool can also opt into deferral at construction time by setting `extras={"defer_loading": True}`.
+
+### Tool search
+
+`ToolSearchMiddleware` lets the model discover tools on demand instead of receiving every tool schema up front. Use it when an agent has a large tool catalog but needs only a few tools for each request.
+
+<Note>
+    Tool search requires `langchain>=1.6.0`. The middleware is in beta.
+</Note>
+
+**API reference:** [`ToolSearchMiddleware`](https://reference.langchain.com/python/langchain/agents/middleware/tool_search/ToolSearchMiddleware)
+
+Pass tool names or instances in `searchable_tools`, or mark tools with `extras={"defer_loading": True}`. Tools you do not defer remain available to the model. By default, `tool_search` returns up to five keyword matches. The model can call matching tools directly on subsequent model calls.
 
 ```python
 from langchain.agents import create_agent
-from langchain.agents.middleware import ProviderToolSearchMiddleware
+from langchain.agents.middleware import ToolSearchMiddleware
 from langchain.tools import tool
 
 
-# Marked `defer_loading` at construction, so it's deferred on its own —
-# no need to list it in `searchable_tools`.
-@tool(extras={"defer_loading": True})
-def send_email(to: str) -> str:
-    """Send an email."""
-    return "sent"
+@tool
+def lookup_order(order_id: str) -> str:
+    """Look up the delivery status of a customer order by ID."""
+    return "OUT_FOR_DELIVERY"
 
 
 agent = create_agent(
-    model="anthropic:claude-opus-4-8",
-    tools=[send_email],
-    middleware=[ProviderToolSearchMiddleware()],
+    model="openai:gpt-6.1-sol",
+    tools=[lookup_order],
+    middleware=[ToolSearchMiddleware(searchable_tools=["lookup_order"])],
 )
 ```
+
+| `loading` | How the model uses search results |
+|---|---|
+| `"bind"` (default) | Adds matching tools to subsequent model requests so the model can call them directly. |
+| `"dispatch"` | Returns matching tool schemas for use with `call_tool`. Search does not change the model's tool list, which helps preserve prompt caching. |
+| `None` | Returns matching tool schemas without adding a way to execute them. Use this with [interpreters](/oss/python/deepagents/interpreters) or another tool execution middleware. |
+| `"native"` | Uses server-side search on supported Anthropic and OpenAI models. There is no automatic fallback to client-side search. |
+
+For client-side search, the default retriever is `BM25ToolRetriever`. See examples below for semantic tool search, use with a code interpreter, and runtime determination of searchable tools (e.g., by user).
+
+<Accordion title="Semantic tool search">
+
+For semantic matches, pass `EmbeddingToolRetriever` as `retriever`. Configure it with an embeddings model or a vector store. The default in-memory store requires NumPy. Do not pass a retriever in native mode.
+
+This example passes an explicit `InMemoryVectorStore` backed by OpenAI embeddings. Install `langchain-openai` and `numpy`. Use this middleware in the first example to search for `lookup_order`.
+
+```python
+from langchain.agents.middleware import EmbeddingToolRetriever, ToolSearchMiddleware
+from langchain_core.vectorstores import InMemoryVectorStore
+from langchain_openai import OpenAIEmbeddings
+
+vector_store = InMemoryVectorStore(OpenAIEmbeddings(model="text-embedding-3-small"))
+middleware = ToolSearchMiddleware(
+    retriever=EmbeddingToolRetriever(vectorstore=vector_store),
+    searchable_tools=["lookup_order"],
+)
+```
+
+</Accordion>
+
+<a id="provider-tool-search"></a>
+
+<Accordion title="Provider tool search">
+
+<Note>
+    Requires a model with server-side tool search support: Anthropic (Claude Sonnet 4+/Opus 4+/Haiku 4.5+) or OpenAI (gpt-5.5+). Other providers raise a `ValueError`.
+</Note>
+
+If you already use [`ProviderToolSearchMiddleware`](https://reference.langchain.com/python/langchain/agents/middleware/provider_tool_search/ProviderToolSearchMiddleware), set `loading="native"` on `ToolSearchMiddleware` to keep provider-side search. Keep your `searchable_tools` list or existing `defer_loading` flags. Native mode does not translate search history when switching between providers.
+
+These examples use the `lookup_order` tool defined above. Install `langchain-openai` or `langchain-anthropic` for the provider you use.
+
+<CodeGroup>
+
+```python OpenAI
+from langchain.agents import create_agent
+from langchain.agents.middleware import ToolSearchMiddleware
+
+agent = create_agent(
+    model="openai:gpt-6.1-sol",
+    tools=[lookup_order],
+    middleware=[ToolSearchMiddleware(loading="native", searchable_tools=["lookup_order"])],
+)
+```
+
+```python Anthropic
+from langchain.agents import create_agent
+from langchain.agents.middleware import ToolSearchMiddleware
+
+agent = create_agent(
+    model="anthropic:claude-opus-5-5",
+    tools=[lookup_order],
+    middleware=[ToolSearchMiddleware(loading="native", searchable_tools=["lookup_order"])],
+)
+```
+
+</CodeGroup>
+
+</Accordion>
+
+<Accordion title="Build a custom tool retriever">
+
+Implement `ToolRetriever` to control how client-side search ranks and filters tools. The middleware passes your `retrieve` method the query, the current searchable catalog, and the tool runtime. Return `SearchHit` objects in best-first order. Each hit contains a tool from the catalog and an optional score.
+
+This example matches an exact tool name, ignoring case:
+
+```python
+from collections.abc import Sequence
+
+from langchain.agents.middleware import ToolSearchMiddleware
+from langchain.agents.middleware.tool_search import SearchHit, ToolRetriever
+from langchain.tools import BaseTool, ToolRuntime
+
+
+class ExactNameRetriever(ToolRetriever):
+    def retrieve(
+        self, query: str, tools: Sequence[BaseTool], runtime: ToolRuntime
+    ) -> list[SearchHit]:
+        name = query.strip().casefold()
+        return [SearchHit(tool=tool) for tool in tools if tool.name.casefold() == name]
+
+
+middleware = ToolSearchMiddleware(
+    retriever=ExactNameRetriever(),
+    searchable_tools=["lookup_order"],
+)
+```
+
+Use this middleware in place of the default middleware in the first example. To run retrieval asynchronously without a thread executor, also implement `async def aretrieve` with the same arguments and return type. Otherwise, the async agent runs `retrieve` in an executor.
+
+</Accordion>
+
+<Accordion title="Run discovered tools in a code interpreter">
+
+Set `loading=None` when the model should run discovered tools from code. Install `langchain-quickjs` and place `CodeInterpreterMiddleware` before `ToolSearchMiddleware` so the interpreter sees the tools before search hides them from the model. Add the tool to the `ptc` allowlist and mark it with `defer_loading`. The flag keeps the tool schema out of the interpreter prompt without removing the tool from the interpreter.
+
+```python
+from langchain.agents import create_agent
+from langchain.agents.middleware import ToolSearchMiddleware
+from langchain.tools import tool
+from langchain_quickjs import CodeInterpreterMiddleware
+
+
+@tool(extras={"defer_loading": True})
+def lookup_order(order_id: str) -> str:
+    """Look up the delivery status of a customer order by ID."""
+    return "OUT_FOR_DELIVERY"
+
+
+agent = create_agent(
+    model="openai:gpt-6.1-sol",
+    tools=[lookup_order],
+    middleware=[
+        CodeInterpreterMiddleware(ptc=["lookup_order"]),
+        ToolSearchMiddleware(loading=None),
+    ],
+)
+```
+
+After `tool_search` returns the schema, the model can run `await tools.lookupOrder({ order_id: "123" })` in `eval`.
+
+<Warning>
+    Interpreter calls bypass per-tool human approval. Expose only tools that interpreter code can run without approval.
+</Warning>
+
+</Accordion>
+
+<Accordion title="Choose searchable tools at runtime">
+
+Pass a `searchable_tools(state, runtime)` callable to define the catalog for each request. Its return value replaces the catalog built from deferral flags. In this example, a context setting controls whether the `lookup_order` tool from the first example is deferred or visible up front.
+
+```python
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from langchain.agents import create_agent
+from langchain.agents.middleware import ToolSearchMiddleware
+from langchain.tools import BaseTool
+from langgraph.runtime import Runtime
+
+
+@dataclass
+class Context:
+    defer_order_lookup: bool
+
+
+def order_catalog(_state: Mapping[str, Any], runtime: Runtime[Context]) -> list[BaseTool]:
+    return [lookup_order] if runtime.context.defer_order_lookup else []
+
+
+agent = create_agent(
+    model="openai:gpt-6.1-sol",
+    tools=[lookup_order],
+    middleware=[ToolSearchMiddleware(searchable_tools=order_catalog)],
+    context_schema=Context,
+)
+
+agent.invoke(
+    {"messages": [{"role": "user", "content": "What is the status of order 123?"}]},
+    context=Context(defer_order_lookup=True),
+)
+```
+
+Use the async agent API, such as `ainvoke`, if the callable is async. Deferring a tool does not restrict access. To enforce who can run a tool, use a [tool-call hook](/oss/python/langchain/middleware/custom#wrap-style-hooks).
 
 </Accordion>
 
@@ -1257,7 +1691,7 @@ from langchain.agents.middleware import (
 )
 
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[search_tool],
     middleware=[
         ShellToolMiddleware(
@@ -1301,6 +1735,10 @@ agent = create_agent(
     Optional override for the registered shell tool description
 </ParamField>
 
+<ParamField body="tool_name" type="str" default="shell">
+    Name for the registered shell tool.
+</ParamField>
+
 <ParamField body="shell_command" type="Sequence[str] | str | None">
     Optional shell executable (string) or argument sequence used to launch the persistent session. Defaults to `/bin/bash`.
 </ParamField>
@@ -1332,7 +1770,7 @@ from langchain.agents.middleware import (
 
 # Basic shell tool with host execution
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[search_tool],
     middleware=[
         ShellToolMiddleware(
@@ -1344,7 +1782,7 @@ agent = create_agent(
 
 # Docker isolation with startup commands
 agent_docker = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[],
     middleware=[
         ShellToolMiddleware(
@@ -1360,7 +1798,7 @@ agent_docker = create_agent(
 
 # With output redaction (applied post execution)
 agent_redacted = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[],
     middleware=[
         ShellToolMiddleware(
@@ -1433,7 +1871,7 @@ agent = create_agent(
         FilesystemMiddleware(
             backend=CompositeBackend(
                 default=StateBackend(),
-                routes={"/memories/": StoreBackend()}
+                routes={"/memories/": StoreBackend(namespace=lambda rt: (rt.server_info.user.identity,))}
             ),
             custom_tool_descriptions={
                 "ls": "Use the ls tool when...",
@@ -1455,87 +1893,32 @@ Handing off tasks to subagents isolates context, keeping the main (supervisor) a
 
 The subagents middleware from [Deep Agents](/oss/python/deepagents/overview) allows you to supply subagents through a `task` tool.
 
-```python
-from langchain.tools import tool
-from langchain.agents import create_agent
-from deepagents.middleware.subagents import SubAgentMiddleware
-
-
-@tool
-def get_weather(city: str) -> str:
-    """Get the weather in a city."""
-    return f"The weather in {city} is sunny."
-
-agent = create_agent(
-    model="claude-sonnet-4-6",
-    middleware=[
-        SubAgentMiddleware(
-            default_model="claude-sonnet-4-6",
-            default_tools=[],
-            subagents=[
-                {
-                    "name": "weather",
-                    "description": "This subagent can get weather in cities.",
-                    "system_prompt": "Use the get_weather tool to get the weather in a city.",
-                    "tools": [get_weather],
-                    "model": "gpt-5.5",
-                    "middleware": [],
-                }
-            ],
-        )
-    ],
-)
-```
+<MiddlewareSubagentPy />
 
 
 
 
-A subagent is defined with a **name**, **description**, **system prompt**, and **tools**. You can also provide a subagent with a custom **model**, or with additional **middleware**. This can be particularly useful when you want to give the subagent an additional state key to share with the main agent.
+A declarative subagent requires a **name**, **description**, **model**, and **tools**. You can also set a **system prompt** and additional **middleware**. This can be particularly useful when you want to give the subagent an additional state key to share with the main agent.
+
+
+
 
 For more complex use cases, you can also provide your own prebuilt LangGraph graph as a subagent.
 
-```python
-from langchain.agents import create_agent
-from deepagents.middleware.subagents import SubAgentMiddleware
-from deepagents import CompiledSubAgent
-from langgraph.graph import StateGraph
-
-# Create a custom LangGraph graph
-def create_weather_graph():
-    workflow = StateGraph(...)
-    # Build your custom graph
-    return workflow.compile()
-
-weather_graph = create_weather_graph()
-
-# Wrap it in a CompiledSubAgent
-weather_subagent = CompiledSubAgent(
-    name="weather",
-    description="This subagent can get weather in cities.",
-    runnable=weather_graph
-)
-
-agent = create_agent(
-    model="claude-sonnet-4-6",
-    middleware=[
-        SubAgentMiddleware(
-            default_model="claude-sonnet-4-6",
-            default_tools=[],
-            subagents=[weather_subagent],
-        )
-    ],
-)
-```
+<MiddlewareSubagentCompiledPy />
 
 
 
 
-In addition to any user-defined subagents, the main agent has access to a `general-purpose` subagent at all times. This subagent has the same instructions as the main agent and all the tools it has access to. The primary purpose of the `general-purpose` subagent is context isolation—the main agent can delegate a complex task to this subagent and get a concise answer back without bloat from intermediate tool calls.
+`SubAgentMiddleware` exposes only the subagents you provide. Configure each subagent's model and tools in its specification. Use `create_deep_agent` to include the default `general-purpose` subagent and the default Deep Agents middleware stack.
+
+
+
 
 ### Rubric grading
 
 <Note>
-`RubricMiddleware` requires `deepagents>=0.6.5`. It is in [**beta**](/oss/python/versioning); the API may change in the future.
+`RubricMiddleware` requires `deepagents>=0.6.5`.
 </Note>
 
 Some tasks have a clear definition of "done" that an agent cannot reliably hit on the first try. `RubricMiddleware` lets you declare _what done looks like_ as a rubric and have the agent self-evaluate and iterate until the rubric is satisfied or a maximum iteration cap is hit.
@@ -1563,7 +1946,7 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import FilesystemFileSearchMiddleware
 
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[],
     middleware=[
         FilesystemFileSearchMiddleware(
@@ -1610,7 +1993,7 @@ from langchain.messages import HumanMessage
 
 
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[],
     middleware=[
         FilesystemFileSearchMiddleware(
@@ -1649,7 +2032,7 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import ContextEditingMiddleware, ClearToolUsesEdit
 
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[],
     middleware=[
         ContextEditingMiddleware(
@@ -1724,7 +2107,7 @@ from langchain.agents.middleware import ContextEditingMiddleware, ClearToolUsesE
 
 
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[search_tool, your_calculator_tool, database_tool],
     middleware=[
         ContextEditingMiddleware(
@@ -1762,7 +2145,7 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import LLMToolEmulator
 
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[get_weather, search_database, send_email],
     middleware=[
         LLMToolEmulator(),  # Emulate all tools
@@ -1780,7 +2163,7 @@ agent = create_agent(
 </ParamField>
 
 <ParamField body="model" type="string | BaseChatModel">
-    Model to use for generating emulated tool responses. Can be a model identifier string (e.g., `'google_genai:gemini-3.6-flash'`) or a `BaseChatModel` instance. Defaults to the agent's model if not specified. See [`init_chat_model`](https://reference.langchain.com/python/langchain/chat_models/base/init_chat_model) for more information.
+    Model to use for generating emulated tool responses. Can be a model identifier string (e.g., `'google_genai:gemini-4-hydrogen'`) or a `BaseChatModel` instance. Defaults to the agent's model if not specified. See [`init_chat_model`](https://reference.langchain.com/python/langchain/chat_models/base/init_chat_model) for more information.
 </ParamField>
 
 
@@ -1811,21 +2194,21 @@ def send_email(to: str, subject: str, body: str) -> str:
 
 # Emulate all tools (default behavior)
 agent = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[get_weather, send_email],
     middleware=[LLMToolEmulator()],
 )
 
 # Emulate specific tools only
 agent2 = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[get_weather, send_email],
     middleware=[LLMToolEmulator(tools=["get_weather"])],
 )
 
 # Use custom model for emulation
 agent4 = create_agent(
-    model="gpt-5.5",
+    model="gpt-6.1-sol",
     tools=[get_weather, send_email],
     middleware=[LLMToolEmulator(model="claude-sonnet-4-6")],
 )
@@ -1860,7 +2243,7 @@ These middleware are optimized for specific LLM providers. See each provider's d
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/oss/langchain/middleware/built-in.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).

@@ -1,5 +1,7 @@
 ---
 title: Tools
+description: Define tools that let LangChain agents fetch real-time data, execute code, query external databases, and take actions.
+keywords: ["tool", "tools", "@tool", "tool calling", "custom tools"]
 ---
 
 import ToolReturnValuesPy from '/snippets/javascript/code-samples/tool-return-values-py.mdx';
@@ -62,6 +64,40 @@ const searchDatabase = tool(
     Prefer `snake_case` for tool names (e.g., `web_search` instead of `Web Search`). Some model providers have issues with or reject names containing spaces or special characters with errors. Sticking to alphanumeric characters, underscores, and hyphens helps to improve compatibility across providers.
 </Warning>
 
+### Wrap an existing application
+
+When an agent needs data or actions from an existing web app, wrap that app's service layer as tools. Keep the agent graph independent of the web framework. The graph can run in the same process as the app. Pass plain inputs and outputs through tool functions. Do not pass request objects, ORM models, or framework session state into the graph.
+
+For write tools, enforce permissions in the service using a trusted caller identity from [runtime context](#context), not a model-supplied argument.
+
+
+
+```ts
+import * as z from "zod"
+import { tool } from "langchain"
+import { createDocument } from "./services.js"
+
+const createDocumentTool = tool(
+  async ({ title, body }, config) => {
+    // Trusted identity from invoke-time context, not a tool argument
+    const actorId = config.context.user_id
+    const doc = await createDocument({ title, body, actorId })
+    return `Created document ${doc.id}`
+  },
+  {
+    name: "create_document",
+    description: "Create a document in the application database.",
+    schema: z.object({
+      title: z.string().describe("Document title"),
+      body: z.string().describe("Document body text"),
+    }),
+  }
+);
+```
+
+
+Specialized domains can each expose their own tools. Coordinate them with the [subagents](/oss/javascript/langchain/multi-agent/subagents) pattern rather than coupling the graph to a specific web framework.
+
 
 
 ## Access context
@@ -75,12 +111,12 @@ Tools are most powerful when they can access runtime information like conversati
 Context provides immutable configuration data that is passed at invocation time. Use it for user IDs, session details, or application-specific settings that shouldn't change during a conversation.
 
 <Note>
-While `thread_id` (passed via `config={"configurable": {"thread_id": ...}}`) scopes the *conversation*: message history and checkpoints, `context` carries *per-run* data your tools and middleware read at invocation time. In production you typically pass both together: a stable `thread_id` per conversation, and a `context` object on every invoke.
+While `thread_id` (passed via `config={"configurable": {"thread_id": ...}}`) scopes the *conversation*: message history and checkpoints, `context` carries *per-run* data your tools and middleware read at invocation time. Persistence requires a [checkpointer](/oss/javascript/langchain/short-term-memory). In production you typically pass both a stable `thread_id` per conversation and a `context` object on every invoke.
 </Note>
 
 
 
-Tools can access an agent's runtime context through the `config` parameter. Pass `context` alongside a `thread_id` so the conversation is persisted across turns:
+Tools can access an agent's runtime context through the `config` parameter. Configure a [checkpointer](/oss/javascript/langchain/short-term-memory) and pass `context` with a stable `thread_id` so the conversation persists across invocations:
 
 <ToolRuntimeContextThreadJs />
 
@@ -93,6 +129,10 @@ The [`BaseStore`](https://reference.langchain.com/javascript/langchain-core/stor
 
 
 Access the store through `config.store`. The store uses a namespace/key pattern to organize data:
+
+<Tip>
+    For production deployments, use a persistent store implementation like [`PostgresStore`](https://reference.langchain.com/javascript/langchain-langgraph-checkpoint-postgres/store/PostgresStore), `MongoDBStore`, or `RedisStore` instead of `InMemoryStore`. See the [memory documentation](/oss/javascript/langgraph/add-memory) for setup details.
+</Tip>
 
 ```ts expandable
 import * as z from "zod";
@@ -138,7 +178,7 @@ const saveUserInfo = tool(
 );
 
 const agent = createAgent({
-  model: new ChatOpenAI({ model: "gpt-5.5" }),
+  model: new ChatOpenAI({ model: "gpt-6.1-sol" }),
   tools: [getUserInfo, saveUserInfo],
   store,
 });
@@ -240,7 +280,7 @@ Requires `deepagents>=1.9.0` (or `@langchain/langgraph>=1.2.8`).
 
 ### Server info
 
-When your tool runs on LangGraph Server, access the assistant ID, graph ID, and authenticated user via `runtime.server_info`:
+When your tool runs on Agent Server, access the assistant ID, graph ID, and authenticated user via `runtime.server_info`:
 
 
 
@@ -267,7 +307,7 @@ const getAssistantScopedData = tool(
 );
 ```
 
-`serverInfo` is `null` when the tool is not running on LangGraph Server.
+`serverInfo` is `null` when the tool is not running on Agent Server.
 
 
 
@@ -359,7 +399,9 @@ Behavior:
 - Use `message.content_blocks` to read the normalized block list after the tool runs.
 - The model must support the modalities you return. Check your [model's capabilities](/oss/javascript/integrations/chat) before returning images, audio, or video.
 
-For block types and provider-specific requirements, see [Multimodal messages](/oss/javascript/langchain/messages#multimodal). MCP tools that return images or mixed content are converted the same way; see [Multimodal tool content](/oss/javascript/langchain/mcp#multimodal-tool-content).
+For block types and provider-specific requirements, see [Multimodal messages](/oss/javascript/langchain/messages#multimodal).
+
+
 
 #### Return a Command
 
@@ -614,11 +656,16 @@ There are two approaches depending on whether tools are known ahead of time:
 
     When tools are discovered or created at runtime (e.g., loaded from an MCP server, generated based on user data, or fetched from a remote registry), you need to both register the tools and handle their execution dynamically.
 
-    This requires two middleware hooks:
-    1. `wrap_model_call` - Add the dynamic tools to the request
-    2. `wrap_tool_call` - Handle execution of the dynamically added tools
 
 
+    <Note>
+    Runtime tool registration requires `langchain` v1.2.39 or later. On older versions, upgrade `langchain` or use the **Filtering pre-registered tools** tab if you know the tools at agent creation time.
+    </Note>
+
+    To register tools at runtime, use two middleware hooks:
+
+    1. Add the tools to the model request in `wrapModelCall`.
+    2. Provide the tool implementation in `wrapToolCall`.
 
     ```typescript
     import { createAgent, createMiddleware, tool } from "langchain";
@@ -660,7 +707,7 @@ There are two approaches depending on whether tools are known ahead of time:
     });
 
     const agent = createAgent({
-      model: "gpt-5.5",
+      model: "gpt-6.1-sol",
       tools: [getWeather], // Only static tools registered here
       middleware: [dynamicToolMiddleware],
     });
@@ -678,9 +725,7 @@ There are two approaches depending on whether tools are known ahead of time:
     - Tools are generated dynamically based on user data or configuration
     - You're integrating with external tool registries
 
-    <Note>
-    The `wrap_tool_call` hook is required for runtime-registered tools because the agent needs to know how to execute tools that weren't in the original tool list. Without it, the agent won't know how to invoke the dynamically added tool.
-    </Note>
+    The tool-call hook is required because the agent cannot execute a runtime-registered tool without its implementation.
 
   </Tab>
 </Tabs>
@@ -736,6 +781,17 @@ LangChain provides a large collection of prebuilt tools and toolkits for common 
 
 See the [tools and toolkits](/oss/javascript/integrations/tools) integration page for a complete list of available tools organized by category.
 
+## Tools from MCP servers
+
+[Model Context Protocol (MCP)](https://modelcontextprotocol.io) is an open protocol that standardizes how applications expose tools to language models. Rather than hand-authoring a tool, you connect to an MCP server and adapt the tools it advertises into LangChain tools, ready to pass to an agent like any other tool.
+
+
+
+LangChain agents call tools defined on MCP servers through the [`@langchain/mcp-adapters`](https://github.com/langchain-ai/langchainjs/tree/main/libs/langchain-mcp-adapters) library, which discovers a server's tools and adapts them into LangChain tools.
+
+For setup, transports, and authentication, see [Model Context Protocol (MCP)](/oss/javascript/langchain/mcp).
+
+
 ## Server-side tool use
 
 Some chat models feature built-in tools that are executed server-side by the model provider. These include capabilities like web search and code interpreters that don't require you to define or host the tool logic.
@@ -746,7 +802,7 @@ Refer to the individual [chat model integration pages](/oss/javascript/integrati
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/oss/langchain/tools.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).

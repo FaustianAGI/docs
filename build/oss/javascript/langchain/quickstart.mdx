@@ -3,13 +3,60 @@ title: Quickstart
 description: Build your first agent in minutes
 ---
 
+import AgentTracingPrerequisite from '/snippets/javascript/langsmith/agent-tracing-prerequisite.mdx';
+
+import ConnectDocsMcpPrompt from '/snippets/javascript/connect-docs-mcp-prompt.mdx';
+import InstallLangchainSkillsPrompt from '/snippets/javascript/install-langchain-skills-prompt.mdx';
+
 This quickstart shows you how to create a fully functional AI agent in just a few minutes.
+
+
+<Prompt
+    description="Build the LangChain quickstart agent"
+    icon="sparkles"
+    actions={["copy"]}
+>
+Build a basic LangChain agent in this working directory by following the LangChain quickstart.
+
+## Step 1: Read the guide
+
+Detect whether this project uses Python or TypeScript/JavaScript. Fetch and follow the matching page; treat it as the source of truth for package names, model strings, and code:
+
+- Python: https://docs.langchain.com/oss/python/langchain/quickstart.md
+- TypeScript: https://docs.langchain.com/oss/javascript/langchain/quickstart.md
+
+## Step 2: Install dependencies
+
+Install the packages from the guide with the package manager already used in this project (`uv`, `pip`, `npm`, `pnpm`, `yarn`, or `bun`). Prefer pinning current stable versions over a floating `latest` tag when the project already pins versions.
+
+## Step 3: Configure model credentials
+
+Check whether a supported provider API key is already set (for example `OPENAI_API_KEY`, `GOOGLE_API_KEY`, or `ANTHROPIC_API_KEY`). If none is set, ask the user which provider to use, then stop and wait while they create a key and set it in the shell or a `.env` file. Do not invent, hardcode, or commit API keys.
+
+## Step 4: Implement the basic agent
+
+Create the "Build a basic agent" example from the guide: `create_agent`, a simple tool such as `get_weather`, a short system prompt, and an `invoke` call. Use a model string for the provider the user chose. Print the final message content (Python: `.content_blocks`) so the user can verify the run.
+
+## Step 5: Optional LangSmith tracing
+
+Ask the user if they want tracing. If yes, follow https://docs.langchain.com/langsmith/create-an-agent to register an agent. Have them set `LANGSMITH_AGENT_ID`, `LANGSMITH_AGENT_ENVIRONMENT`, `LANGSMITH_TRACING=true`, and `LANGSMITH_API_KEY`, then re-run. Do not invent a LangSmith key.
+
+## Rules
+
+- Stay scoped to this quickstart. Do not add unrelated frameworks, evals, or production deployment.
+- Prefer `create_agent` from `langchain.agents` / `langchain` as shown in the guide.
+- Ask rather than guess when a secret, provider choice, or project convention is unclear.
+</Prompt>
 
 <Tip>
     **Using an AI coding assistant?**
 
-    - Install the [LangChain Docs MCP server](/use-these-docs) to give your agent access to up-to-date LangChain documentation and examples.
+    - Install the [LangChain Docs MCP servers](/use-these-docs) to give your agent access to up-to-date LangChain documentation and examples.
+
+      <ConnectDocsMcpPrompt />
     - Install [LangChain Skills](https://github.com/langchain-ai/langchain-skills) to improve your agent's performance on LangChain ecosystem tasks.
+
+      <InstallLangchainSkillsPrompt />
 </Tip>
 
 ## Install dependencies
@@ -45,99 +92,153 @@ Install the following packages to follow along:
 
 Get an API key from [any supported model provider](/oss/javascript/integrations/providers/overview) (for example, Google Gemini or OpenAI).
 
-Set the API keys, for example:
+Set the API keys in your shell or in a `.env` file, for example:
 
 <Tabs>
   <Tab title="OpenAI">
+    <CodeGroup>
+    ```bash Shell
+    export OPENAI_API_KEY="your-api-key"
+    ```
 
-```bash
-export OPENAI_API_KEY="your-api-key"
-```
-
+    ```bash .env
+    OPENAI_API_KEY=your-api-key
+    ```
+    </CodeGroup>
   </Tab>
   <Tab title="Google Gemini">
+    <CodeGroup>
+    ```bash Shell
+    export GOOGLE_API_KEY="your-api-key"
+    ```
 
-```bash
-export GOOGLE_API_KEY="your-api-key"
-```
-
+    ```bash .env
+    GOOGLE_API_KEY=your-api-key
+    ```
+    </CodeGroup>
   </Tab>
   <Tab title="Claude (Anthropic)">
+    <CodeGroup>
+    ```bash Shell
+    export ANTHROPIC_API_KEY="your-api-key"
+    ```
 
-```bash
-export ANTHROPIC_API_KEY="your-api-key"
-```
-
+    ```bash .env
+    ANTHROPIC_API_KEY=your-api-key
+    ```
+    </CodeGroup>
   </Tab>
   <Tab title="OpenRouter">
+    <CodeGroup>
+    ```bash Shell
+    export OPENROUTER_API_KEY="your-api-key"
+    ```
 
-```bash
-export OPENROUTER_API_KEY="your-api-key"
-```
-
+    ```bash .env
+    OPENROUTER_API_KEY=your-api-key
+    ```
+    </CodeGroup>
   </Tab>
   <Tab title="Fireworks">
+    <CodeGroup>
+    ```bash Shell
+    export FIREWORKS_API_KEY="your-api-key"
+    ```
 
-```bash
-export FIREWORKS_API_KEY="your-api-key"
-```
-
+    ```bash .env
+    FIREWORKS_API_KEY=your-api-key
+    ```
+    </CodeGroup>
   </Tab>
   <Tab title="Baseten">
+    <CodeGroup>
+    ```bash Shell
+    export BASETEN_API_KEY="your-api-key"
+    ```
 
-```bash
-export BASETEN_API_KEY="your-api-key"
-```
-
+    ```bash .env
+    BASETEN_API_KEY=your-api-key
+    ```
+    </CodeGroup>
   </Tab>
   <Tab title="Ollama">
+    <CodeGroup>
+    ```bash Shell
+    # Local: Ollama must be running (https://ollama.com)
+    # Cloud: Set your Ollama API key for hosted inference
+    export OLLAMA_API_KEY="your-api-key"
+    ```
 
-```bash
-# Local: Ollama must be running (https://ollama.com)
-# Cloud: Set your Ollama API key for hosted inference
-export OLLAMA_API_KEY="your-api-key"
-```
-
+    ```bash .env
+    # Local: Ollama must be running (https://ollama.com)
+    # Cloud: Set your Ollama API key for hosted inference
+    OLLAMA_API_KEY=your-api-key
+    ```
+    </CodeGroup>
   </Tab>
   <Tab title="Azure">
+    <CodeGroup>
+    ```bash Shell
+    export AZURE_OPENAI_API_KEY="your-api-key"
+    export AZURE_OPENAI_ENDPOINT="https://your-resource.openai.azure.com"
+    export AZURE_OPENAI_DEPLOYMENT_NAME="your-deployment"
+    ```
 
-```bash
-export AZURE_OPENAI_API_KEY="your-api-key"
-export AZURE_OPENAI_ENDPOINT="https://your-resource.openai.azure.com"
-export AZURE_OPENAI_DEPLOYMENT_NAME="your-deployment"
-```
-
+    ```bash .env
+    AZURE_OPENAI_API_KEY=your-api-key
+    AZURE_OPENAI_ENDPOINT=https://your-resource.openai.azure.com
+    AZURE_OPENAI_DEPLOYMENT_NAME=your-deployment
+    ```
+    </CodeGroup>
   </Tab>
   <Tab title="AWS Bedrock">
+    <CodeGroup>
+    ```bash Shell
+    export AWS_ACCESS_KEY_ID="your-access-key"
+    export AWS_SECRET_ACCESS_KEY="your-secret-key"
+    export AWS_REGION="us-east-1"
+    ```
 
-```bash
-export AWS_ACCESS_KEY_ID="your-access-key"
-export AWS_SECRET_ACCESS_KEY="your-secret-key"
-export AWS_REGION="us-east-1"
-```
-
+    ```bash .env
+    AWS_ACCESS_KEY_ID=your-access-key
+    AWS_SECRET_ACCESS_KEY=your-secret-key
+    AWS_REGION=us-east-1
+    ```
+    </CodeGroup>
   </Tab>
   <Tab title="HuggingFace">
+    <CodeGroup>
+    ```bash Shell
+    export HUGGINGFACEHUB_API_TOKEN="hf_..."
+    ```
 
-```bash
-export HUGGINGFACEHUB_API_TOKEN="hf_..."
-```
-
+    ```bash .env
+    HUGGINGFACEHUB_API_TOKEN=hf_...
+    ```
+    </CodeGroup>
   </Tab>
   <Tab title="Other">
     See the full list of supported [chat model integrations](/oss/javascript/integrations/chat).
   </Tab>
 </Tabs>
 
-<Tip>
-    **Using LangSmith Gateway**
 
-    The [LangSmith Gateway](/langsmith/llm-gateway) routes most major providers through LangSmith. You can [bring your own provider keys](/langsmith/llm-gateway-quickstart#2-make-a-call), or use [Gateway Credits](/langsmith/llm-gateway-credits) to access models without a provider key.
+
+To load a `.env` file, use [`dotenv`](https://www.npmjs.com/package/dotenv) (`import "dotenv/config"`).
+
+
+<Tip>
+    If you are using the LangSmith [LLM Gateway](/langsmith/llm-gateway), traffic to providers is routed through LangSmith. Use the gateway key as the API key instead.
 </Tip>
 
 ## Build a basic agent
 
-Start by creating a simple agent that can answer questions and call tools. The agent in this example uses the chosen language model, a basic weather function as a tool, and a simple prompt to guide its behavior:
+Start by creating a simple agent that can answer questions and call tools. The agent in this example uses the chosen language model, a basic weather function as a tool, and a simple prompt to guide its behavior.
+
+
+
+Create `agent.ts` in your project directory (or `src/agent.ts` if you plan to use [Studio](/oss/javascript/langchain/studio)).
+
 
 
 
@@ -158,7 +259,7 @@ Start by creating a simple agent that can answer questions and call tools. The a
     );
 
     const agent = createAgent({
-      model: "gpt-5.5",
+      model: "gpt-6.1-sol",
       tools: [getWeather],
     });
 
@@ -184,7 +285,7 @@ Start by creating a simple agent that can answer questions and call tools. The a
     );
 
     const agent = createAgent({
-      model: "google-genai:gemini-2.5-flash-lite",
+      model: "google:gemini-2.5-flash-lite",
       tools: [getWeather],
     });
 
@@ -340,7 +441,7 @@ Start by creating a simple agent that can answer questions and call tools. The a
     );
 
     const agent = createAgent({
-      model: "azure_openai:gpt-5.5",
+      model: "azure_openai:gpt-6.1-sol",
       tools: [getWeather],
     });
 
@@ -366,7 +467,7 @@ Start by creating a simple agent that can answer questions and call tools. The a
     );
 
     const agent = createAgent({
-      model: "bedrock:gpt-5.5",
+      model: "bedrock:gpt-6.1-sol",
       tools: [getWeather],
     });
 
@@ -400,13 +501,18 @@ Along the way you will explore the following concepts:
 1. **Deep Agents** for built-in features
 1. **Testing** your agent
 
+
+
+Put the snippets in this section into `src/research-agent.ts` (or a single `research-agent.ts` at the project root).
+
+
 <Steps>
     <Step title="Define the system prompt">
         The system prompt defines your agent’s role and behavior. Keep it specific and actionable:
 
 
 
-        ```ts wrap
+        ```ts title="src/research-agent.ts" wrap
         const SYSTEM_PROMPT = `You are a literary data assistant.
 
         ## Capabilities
@@ -425,9 +531,8 @@ Along the way you will explore the following concepts:
 
 
 
-        ```ts
+        ```ts title="src/research-agent.ts"
         import { tool } from "@langchain/core/tools";
-        import { createAgent, initChatModel } from "langchain";
         import { z } from "zod";
 
         const fetchTextFromUrl = tool(
@@ -513,7 +618,7 @@ Along the way you will explore the following concepts:
 
     </Step>
     <Step title="Configure your model">
-        Set up your [language model](/oss/javascript/langchain/models) with the right parameters for your use case. For example:
+        Choose one of the following [language model](/oss/javascript/langchain/models) configurations for the full script:
 
 
 
@@ -521,7 +626,7 @@ Along the way you will explore the following concepts:
             ```ts OpenAI
             import { initChatModel } from "langchain";
 
-            const model = await initChatModel("gpt-5.5", {
+            const model = await initChatModel("gpt-6.1-sol", {
               temperature: 0.5,
               timeout: 300,
               maxTokens: 25000,
@@ -531,7 +636,7 @@ Along the way you will explore the following concepts:
             import { initChatModel } from "langchain";
 
             const model = await initChatModel("gemini-3.1-pro-preview", {
-              modelProvider: "google-genai",
+              modelProvider: "google",
               temperature: 0.5,
               timeout: 600_000,
               maxTokens: 25000,
@@ -584,7 +689,7 @@ Along the way you will explore the following concepts:
             ```ts Azure
             import { initChatModel } from "langchain";
 
-            const model = await initChatModel("azure_openai:gpt-5.5", {
+            const model = await initChatModel("azure_openai:gpt-6.1-sol", {
               temperature: 0.5,
               timeout: 300,
               maxTokens: 25000,
@@ -593,7 +698,7 @@ Along the way you will explore the following concepts:
             ```ts AWS Bedrock
             import { initChatModel } from "langchain";
 
-            const model = await initChatModel("bedrock:gpt-5.5", {
+            const model = await initChatModel("bedrock:gpt-6.1-sol", {
               temperature: 0.5,
               timeout: 300,
               maxTokens: 25000,
@@ -611,7 +716,7 @@ Along the way you will explore the following concepts:
 
 
 
-        ```ts
+        ```ts title="src/research-agent.ts"
         import { MemorySaver } from "@langchain/langgraph";
 
         const checkpointer = new MemorySaver();
@@ -658,16 +763,17 @@ Along the way you will explore the following concepts:
 
 
         <Warning>
-            Since the code invokes the model with the entire text from The Great Gatsby, it uses a large amount of tokens.
-
-            You can view example output in the next step.
+            This example sends the entire text of The Great Gatsby to the model and may take a minute or two to respond. You can view example output in the next step.
         </Warning>
 
         Let's try both:
 
 
 
-        ```ts
+        ```ts title="src/research-agent.ts"
+        import { createAgent } from "langchain";
+        import { createDeepAgent } from "deepagents";
+
         async function main() {
             const agent = createAgent({
                 model,
@@ -696,10 +802,12 @@ Along the way you will explore the following concepts:
             your available tools and reasoning, do not fabricate numbers: use \`null\` for that field and spell out
             the limitation in \`how_you_computed_counts\`. If you encounter any errors please report what the error was and what the error message was.`;
 
+            console.log("Running createAgent...");
             const agentResult = await agent.invoke(
                 { messages: [{ role: "user", content }] },
                 { configurable: { thread_id: "great-gatsby-lc" } },
             );
+            console.log("Running createDeepAgent...");
             const deepAgentResult = await deepAgent.invoke(
                 { messages: [{ role: "user", content }] },
                 { configurable: { thread_id: "great-gatsby-da" } },
@@ -707,8 +815,9 @@ Along the way you will explore the following concepts:
 
             const agentMessages = agentResult.messages;
             const deepMessages = deepAgentResult.messages;
+            console.log("\ncreateAgent:");
             console.log(agentMessages[agentMessages.length - 1]!.contentBlocks);
-            console.log("\n");
+            console.log("\ncreateDeepAgent:");
             console.log(deepMessages[deepMessages.length - 1]!.contentBlocks);
         }
 
@@ -718,6 +827,8 @@ Along the way you will explore the following concepts:
         });
         ```
 
+
+        If you prefer a single paste instead of assembling the steps, use the complete script below:
 
         <Expandable title="Full example code">
 
@@ -766,7 +877,7 @@ Along the way you will explore the following concepts:
         );
 
         const model = await initChatModel("gemini-3.1-pro-preview", {
-            modelProvider: "google-genai",
+            modelProvider: "google",
             temperature: 0.5,
             timeout: 600_000,
             maxTokens: 25000,
@@ -803,10 +914,12 @@ Along the way you will explore the following concepts:
             your available tools and reasoning, do not fabricate numbers: use \`null\` for that field and spell out
             the limitation in \`how_you_computed_counts\`. If you encounter any errors please report what the error was and what the error message was.`;
 
+            console.log("Running createAgent...");
             const agentResult = await agent.invoke(
                 { messages: [{ role: "user", content }] },
                 { configurable: { thread_id: "great-gatsby-lc" } },
             );
+            console.log("Running createDeepAgent...");
             const deepAgentResult = await deepAgent.invoke(
                 { messages: [{ role: "user", content }] },
                 { configurable: { thread_id: "great-gatsby-da" } },
@@ -814,9 +927,10 @@ Along the way you will explore the following concepts:
 
             const agentMessages = agentResult.messages;
             const deepMessages = deepAgentResult.messages;
-            console.log(agentMessages[agentMessages.length - 1]!.content_blocks);
-            console.log("\n");
-            console.log(deepMessages[deepMessages.length - 1]!.content_blocks);
+            console.log("\ncreateAgent:");
+            console.log(agentMessages[agentMessages.length - 1]!.contentBlocks);
+            console.log("\ncreateDeepAgent:");
+            console.log(deepMessages[deepMessages.length - 1]!.contentBlocks);
         }
 
         main().catch((err) => {
@@ -888,11 +1002,15 @@ Along the way you will explore the following concepts:
 
 ## Trace agent calls
 
-Most interesting applications you build with LangChain make many calls to LLMs. As these applications get more complex, it becomes important to be able to inspect what exactly is going on inside your agent. The best way to do this is with [LangSmith](https://smith.langchain.com?utm_source=docs&utm_medium=cta&utm_campaign=langsmith-signup&utm_content=oss-langchain-quickstart).
+<AgentTracingPrerequisite />
+
+Most interesting agents you build with LangChain make many calls to LLMs. As these agents get more complex, it becomes important to be able to inspect what exactly is going on inside your agent. The best way to do this is with [LangSmith](https://smith.langchain.com?utm_source=docs&utm_medium=cta&utm_campaign=langsmith-signup&utm_content=oss-langchain-quickstart).
 
 Sign up for a [LangSmith](https://smith.langchain.com?utm_source=docs&utm_medium=cta&utm_campaign=langsmith-signup&utm_content=oss-langchain-quickstart) account and set these to start logging traces:
 
 ```shell
+export LANGSMITH_AGENT_ID="<your-agent-id>"
+export LANGSMITH_AGENT_ENVIRONMENT="local"
 export LANGSMITH_TRACING="true"
 export LANGSMITH_API_KEY="..."
 ```
@@ -920,12 +1038,13 @@ Continue with:
 
 - **LangChain agents**: [Add and manage memory](/oss/javascript/langgraph/add-memory#manage-short-term-memory), [deploy to production](/oss/javascript/langgraph/deploy)
 - **Deep Agents**: [Customization options](/oss/javascript/deepagents/customization), [persistent memory](/oss/javascript/deepagents/memory), [deploy to production](/oss/javascript/langgraph/deploy)
+- **Studio layout**: [LangSmith Studio](/oss/javascript/langchain/studio) for the `src/agent` + `langgraph.json` layout
 
 ---
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/oss/langchain/quickstart.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).

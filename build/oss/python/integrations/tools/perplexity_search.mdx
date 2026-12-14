@@ -112,7 +112,7 @@ from langchain_perplexity import PerplexitySearchResults
 
 
 # Initialize the language model
-model = init_chat_model(model="gpt-5.5", temperature=0)
+model = init_chat_model(model="gpt-6.1-sol", temperature=0)
 
 # Initialize the Perplexity search tool
 perplexity_search = PerplexitySearchResults(
@@ -126,12 +126,11 @@ agent = create_agent(model, [perplexity_search])
 # Run the agent
 user_input = "What are the latest developments in quantum computing?"
 
-stream = agent.stream_events(
+for step in agent.stream(
     {"messages": [{"role": "user", "content": user_input}]},
-    version="v3",
-)
-for snapshot in stream.values:
-    snapshot["messages"][-1].pretty_print()
+    stream_mode="values",
+):
+    step["messages"][-1].pretty_print()
 ```
 
 ---
@@ -144,7 +143,7 @@ For detailed documentation of the Perplexity Search API and all of its options, 
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/oss/python/integrations/tools/perplexity_search.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).

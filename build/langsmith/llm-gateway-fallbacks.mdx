@@ -1,120 +1,169 @@
 ---
 title: Model fallbacks
-description: Automatically retry a request against backup model configurations when the primary model rate-limits, errors, or returns another configured status code.
+description: Automatically retry a request against backup models when the primary model rate-limits, errors, or returns another configured status code.
 ---
 
-<Note>
-**Beta:** The LLM Gateway is in [beta](/langsmith/release-stages).
-</Note>
+import LLMGatewayBetaNote from '/snippets/python/langsmith/llm-gateway-beta-note.mdx';
 
-Model fallbacks retry a request against one or more backup [model configurations](/langsmith/model-configurations) when the primary model returns an error you've flagged as retryable, such as a rate limit or a provider outage. Instead of building retry logic into every agent, define the fallback order once in LangSmith and call it through a single gateway route.
+<LLMGatewayBetaNote />
 
-## How it works
+Model fallbacks in the LLM Gateway allow you to retry a request against one or more backup models when the primary model returns a configured error, such as a rate limit or provider outage.
 
-A fallback configuration has:
+Define the fallback order once in LangSmith, and then continue using the standard LLM Gateway endpoint and model ID in your application.
 
-- **A name**: exposed at the route `https://gateway.smith.langchain.com/routes/{name}`. Clients call this URL instead of a provider-specific path.
-- **One or more fallback chains**: each an ordered list of [model configurations](/langsmith/model-configurations) to try in priority order.
-- **Triggers**: the upstream HTTP status codes that should cause the gateway to move on to the next model in the chain. For example, `429` for rate limits, or `500`, `502`, `503`, `504` for other provider errors.
+## Understand fallback behavior
 
-For each request, the gateway:
+### Chain components
 
-1. Determines the wire format from the request path, and considers only the chains in that format (see [Wire formats](#wire-formats)).
-1. Picks one of those chains (see [Selecting a chain](#selecting-a-chain)).
-1. Calls the chain's first model configuration.
-1. If the response status matches a configured trigger, discards that response and calls the next model configuration in the chain.
-1. Repeats until a candidate returns a non-trigger response, or the chain is exhausted—in which case the last candidate's response is returned to the caller.
+A model fallback chain has:
 
-Each configuration in a chain can point to a different provider and model. On both the first attempt and any fallback, the gateway calls the candidate with its configured model name, replacing the value the client sent. The client's model field only selects which chain to use from those matching the path's [wire format](#wire-formats). If no chain matches, the gateway uses the first chain defined for that wire format as the default.
+- **A primary model**: the provider and model that trigger the chain when a request fails.
+- **One to five fallbacks**: an ordered list of provider models or saved [model configurations](/langsmith/model-configurations). A provider model uses the workspace's secret for that provider, or Gateway Credits for eligible hosted models.
+- **Fallback triggers**: the HTTP status codes that move the request to the next model. The defaults cover rate-limit, overload, server, and request timeout errors, such as `408`, `429`, `500`, and `503`.
+- **A time to first output**: how long each attempt can wait before the gateway moves to the next model. It is on by default at 120 seconds, and each attempt gets a fresh timer. Streaming requests in a [unified API format](/langsmith/llm-gateway-api-formats) wait for the first output. Non-streaming requests and [direct model access](/langsmith/llm-gateway-direct-model-access) requests wait for response headers.
+- **A model cooldown** (optional): how many failures make the gateway skip a model, and for how long. It is off by default. See [Model cooldowns](#model-cooldowns) to learn more.
 
-## Wire formats
 
-Each chain is either OpenAI-compatible or Anthropic-compatible, since the gateway forwards the same request body to every candidate in it:
+<Tip>
+Two statuses behave differently with fallbacks:
 
-| Chain format | Model configuration provider | Path on `/routes/{name}` |
-| --- | --- | --- |
-| OpenAI-compatible | **OpenAI Compatible Endpoint** | `POST /v1/chat/completions`, `POST /v1/responses` |
-| Anthropic-compatible | **Anthropic** | `POST /v1/messages` |
+- **`429` from a rate limit policy**: a [rate limit policy](/langsmith/llm-gateway-rate-limit-policies) blocks a request before the gateway calls the primary model, so its `429` does not trigger the chain. Only a `429` from a provider does.
+- **`424` for a missing provider key**: the default triggers do not include `424`. Add it to let the chain skip a fallback that has no [provider key](/langsmith/llm-gateway-provider-authentication#fix-provider-credential-errors) in the workspace. A primary model without a key returns `424` without trying the chain.
+</Tip>
 
-Only these two provider types can go in a chain. A [model configuration](/langsmith/model-configurations) saved for another provider, such as Azure OpenAI or Bedrock, isn't eligible. To reach a host that speaks the OpenAI API, save it as an **OpenAI Compatible Endpoint** with its base URL.
+### Model cooldowns
 
-The path you call selects the format, and the gateway only considers chains in that format. Any other path returns `501 Not Implemented`.
+A cooldown is a period during which the gateway skips a model in a fallback chain without calling it. Skipping a model that is likely to fail saves each request the latency of a failed attempt. A model enters a cooldown in two ways:
 
-A single fallback configuration can hold chains of both wire formats, so one route can serve both OpenAI-compatible and Anthropic-compatible clients. Mixing formats is optional: a configuration with only OpenAI-compatible chains returns `502` for `/v1/messages` calls, and one with only Anthropic-compatible chains returns `502` for `/v1/chat/completions` calls.
+- **Provider rate limits**: when a provider returns `429`, the gateway skips that model for the retry delay in the provider's response. If the response sets no delay, the cooldown lasts 5 seconds. No cooldown lasts longer than 300 seconds. Every chain in the workspace whose triggers include `429` skips the model.
+- **Model cooldown**: when you turn on **Model cooldown** for a chain, a model that fails the chain's triggers a set number of times within the cooldown period is skipped by that chain for the cooldown period. Trigger statuses, timeouts, and provider transport errors count as failures. Other statuses and canceled requests do not, and a success does not reset the count. Failures are counted per model in each chain, so other chains keep calling the model. When on, a model is skipped for 60 seconds after 3 failures by default. When the period ends, the gateway calls the model again, and its failure count starts over.
 
-## Create a fallback configuration
+The last model in a chain is always called, even while it is cooling down.
+
+### Request flow
+
+For each request:
+
+1. The gateway matches the request's provider-prefixed model ID to a fallback chain and calls the primary model.
+1. If the attempt fails with a trigger status, times out, or hits a transport error, the gateway calls the next fallback in order.
+1. The gateway repeats the previous step until one of the following:
+   - A model succeeds.
+   - A model returns a status that is not a trigger.
+   - No fallbacks remain.
+1. The gateway returns the last response in the API format used by the client.
+
+Each attempt receives the original request, translated to the model's API format when needed. The gateway does not shorten the conversation to fit a fallback model's context window. Therefore, a model with a smaller context window can return `400`, which ends the chain unless `400` is a trigger status.
+
+The gateway skips any model that is [cooling down](#model-cooldowns), except the last, without calling it. A skipped model does not appear in the response body. To see skipped models, [investigate the chain's attempts](#investigate-fallback-attempts).
+
+Once a streaming response starts sending output, the gateway commits to that model and no longer falls back, even if the stream fails later.
+
+<Tip>
+All attempts appear in one [gateway trace](/langsmith/llm-gateway-traces#read-the-trace-tree), under a `gateway.request` root run. A request that uses two fallbacks has three `gateway.attempt #N` child runs: the primary attempt and two fallback attempts.
+
+Each provider call contributes to [spend policies](/langsmith/llm-gateway-spend-policies) separately, but a content-logged request counts once toward trace billing, regardless of the number of attempts. A model skipped for cooldown still appears as a `gateway.attempt #N` run with `gateway.attempt.outcome` set to `skipped`, but it has no provider LLM run.
+</Tip>
+
+### Supported formats and endpoints
+
+Fallbacks can use a different provider and API format than the primary model. The gateway translates requests and responses between [supported API formats](/langsmith/llm-gateway-api-formats). For example, an Anthropic primary can fall back to an OpenAI model without client-side changes.
+
+Fallback chains apply to Chat Completions, Responses, and Messages requests, on both the unified endpoints and direct model access paths. Other endpoints, such as embeddings and Gemini `generateContent` requests through direct model access, call the requested model without a fallback.
+
+## Create a fallback chain
 
 <Warning>
-Creating and managing fallback configurations requires `organization:manage` permission. For the full permissions breakdown, refer to [access control](/langsmith/llm-gateway-access).
+Creating and managing fallback chains requires `organization:gateway:manage` permission. Organization Admins and Organization Operators have it by default. For what each organization role can do, see [Organization roles](/langsmith/rbac#organization-roles).
 </Warning>
 
-1. Go to **Settings → Gateway → LLM Gateway** and select the **Model Fallbacks** tab.
-1. Click **Create configuration**.
-1. Enter a **Configuration name**. This becomes `{name}` in the gateway URL `https://gateway.smith.langchain.com/routes/{name}`.
-1. Select the **Workspace** the configuration belongs to. [Model configurations](/langsmith/model-configurations) are workspace-scoped, so only that workspace's configurations are available to add to a chain. The workspace can't be changed later—delete and recreate the configuration to move it.
-1. Under **Fallback triggers**, review the HTTP status codes that should trigger a fallback. The list comes prepopulated with the transient codes another provider has a chance of serving (such as `429`, `500`, and `503`); add or remove codes as needed.
-1. Under **Model fallback chains**, click **Add chain**, then add two to five model configurations in the order the gateway should try them. A chain's first model fixes its [wire format](#wire-formats); only configurations of that format can follow. The gateway groups chains by format, and the first chain in each group is that format's **default**, which it uses when a request's model does not select another chain.
-1. Click **Create configuration**.
+To create a fallback chain:
+
+1. Go to **LLM Gateway**, and select the **Model Fallbacks** tab.
+1. Click **+ Fallback Chain**.
+1. Select the **Workspace** where the chain applies.
+1. Select the primary provider and model. Requests to this provider-prefixed model ID use the chain when the primary attempt fails.
+1. Under **Fallbacks**, add one to five backup models in the order the gateway should try them. Choose a provider and model directly, select an existing model configuration, or create a custom model configuration.
+1. Under **Fallback triggers**, review the status codes that send the request to the next model. Adjust them as needed.
+1. (Optional) Adjust [**Time to first output**](#chain-components), in seconds. Leave the field blank to remove the timeout.
+1. (Optional) Turn on [**Model cooldown**](#model-cooldowns), and set how long to skip a model and how many failures start a cooldown.
+1. Click **Create chain**.
+
+<Tip>
+A provider and model can have at most one fallback chain in each workspace. To change its behavior, edit the existing chain.
+</Tip>
+
+## Test a fallback chain
+
+The Simulator sends a request through a fallback chain with a behavior you choose for each model, such as a rate limit or an outage. This way, you can check the chain's routing and added latency before a provider fails in production.
+
+To test a chain:
+
+1. Go to **LLM Gateway**, and select the **Model Fallbacks** tab.
+1. On the chain's row, click **Open in Simulator →**.
+1. Under **Simulate provider behaviour**, choose a behavior for each model in the chain (Healthy, Timeout, Rate limit, or Outage).
+1. Click **Run request**.
+
+The results show which model served the request, then list each attempt with its status and duration. Below the attempts are the number of **Fallback hops**, the **Latency added** by failed attempts, and the request's total **Tokens**. **View trace** opens the request's gateway trace, which includes the failed attempts and the attempt that served the request.
+
+Keep the following in mind when testing:
+
+- **Simulated failures send no inference request.** To approximate network latency, the gateway calls a provider endpoint that does not generate tokens. Simulated failures appear as attempt runs in the request trace, without a provider LLM run.
+- **A simulated failure falls back only on a trigger status.** Rate limit and Outage move to the next model only while `429` and `503` are in the chain's triggers. Both are in the defaults.
+- **The Simulator sends non-streaming requests only.** To check a chain's streaming behavior, send a streaming request from your code.
+- **The Simulator ignores cooldowns.** It calls every model even while one is cooling down, and its failures do not count toward **Model cooldown**, so a test run cannot cool down a model for production traffic. To check cooldown behavior, send requests through the chain from your code.
+- **Errors outside the simulation still surface.** If a fallback has no provider key in the workspace, its attempt returns `424`, as it would in production. If the primary has no key, the Simulator asks you to add one before it runs the chain.
 
 ## Make a call
 
-Call the route the same way you'd call a [custom provider](/langsmith/llm-gateway-custom-providers), on the path for the [wire format](#wire-formats) you want:
+Call the standard LLM Gateway endpoint with the primary model's provider-prefixed ID. You do not need a route-specific URL or additional request fields. This example uses the base URL and API key set in [Send your first LLM Gateway request](/langsmith/llm-gateway-first-request#send-a-request-from-your-code):
 
-<CodeGroup>
-
-```bash OpenAI-compatible
-curl https://gateway.smith.langchain.com/routes/my-route/v1/chat/completions \
+```bash
+curl "$LANGSMITH_GATEWAY_BASE_URL/chat/completions" \
     -H "Authorization: Bearer $LANGSMITH_API_KEY" \
     -H "Content-Type: application/json" \
-    -d '{"messages":[{"role":"user","content":"ping"}]}'
+    -d '{"model":"<PRIMARY_MODEL_ID>","messages":[{"role":"user","content":"Hello!"}]}'
 ```
 
-```bash Anthropic-compatible
-curl https://gateway.smith.langchain.com/routes/my-route/v1/messages \
-    -H "Authorization: Bearer $LANGSMITH_API_KEY" \
-    -H "Content-Type: application/json" \
-    -d '{"max_tokens":1024,"messages":[{"role":"user","content":"ping"}]}'
-```
+The gateway applies the fallback chain configured for `<PRIMARY_MODEL_ID>` in the API key's workspace. If no chain matches, the gateway returns the primary model's response without attempting a fallback.
 
-</CodeGroup>
+## Investigate fallback attempts
 
-The gateway tries each model configuration in the selected chain, in order, until one responds without a trigger status. Each attempt is traced and counted against [spend policies](/langsmith/llm-gateway-spend-policies) on its own, so a request that falls back records one call per candidate tried.
+When a chain runs, the response records which models the gateway tried, each attempt's status code, and the model that served the request:
 
-## Selecting a chain
+- **In gateway traces**: Open the request in the [gateway tracing project](/langsmith/llm-gateway-traces#find-gateway-traces), and expand `gateway.request`. Each `gateway.attempt #N` contains its policy checks and, when made, its provider LLM run. Select an attempt to inspect its outcome and upstream error metadata.
+- **In application traces**: If your application calls the gateway through a LangChain chat model in Python (`langchain-openai>=1.6.7` or `langchain-anthropic>=1.7.5`) with [tracing](/langsmith/observability) on, the model's run has a **Gateway** section that lists each attempt. The chat model reads this from the response header described in the next item.
+- **In the response**: other clients can read the `X-LangSmith-Gateway-Metadata` [response header](/langsmith/llm-gateway-api-formats#read-response-metadata). Its `attempt_details` field lists each attempt's model and status code, and `selected_model` names the model that served the request. A model skipped because it was [cooling down](#model-cooldowns) has `fallback_trigger` set to `cooldown` and no status code.
 
-A configuration can hold more than one fallback chain, which is useful when different model families need different fallback behavior. Among the chains matching the request's [wire format](#wire-formats), the gateway selects one by the request body's `model` field, in this order:
+## Set fallbacks for a prompt
 
-1. If `model` matches a chain's **alias**, that chain is used.
-1. Otherwise, if `model` matches a chain's **primary** (first) model configuration's underlying model name, that chain is used.
-1. If `model` is omitted, or matches neither, the first (default) chain of that format is used.
+A [prompt](/langsmith/prompt-engineering-concepts#prompts-in-langsmith) saved in LangSmith stores a model selection with its template, so your application can pull and run both together. A fallback chain applies to every request for its primary model in its workspace.
 
-An alias is optional and set per chain when you create the configuration. It is a caller-facing name, so a client can ask for `"model": "heavy"` without knowing which model backs it.
+To give one prompt fallback behavior that differs from other traffic to the same model, point the prompt at its own saved [model configuration](/langsmith/llm-gateway-model-configurations), and make that configuration the chain's primary. The prompt calls the configuration as `custom/<name>`, and the gateway applies the configuration's chain.
 
-Each model configuration in a chain can point to a different host, so a chain can fail over across separate deployments of the same model (for example, from a primary endpoint to a backup) with no single host as a point of failure.
+To configure fallbacks for a prompt:
 
-For example, a configuration with three chains:
+1. In **Settings** > **Model configurations**, [create a model configuration](/langsmith/model-configurations#create-a-configuration) for the provider and model you want the prompt to use. Note the configuration's name, `<config_name>`, which the next two steps use. An organization-scoped configuration reads the provider key from organization secrets, so if the key is a workspace secret, create a workspace configuration.
+1. [Create a fallback chain](#create-a-fallback-chain) in the same workspace. For the primary model, select your configuration from the **Model configurations** section at the end of the model list, rather than its underlying provider and model. The chain's primary model is `custom/<config_name>`, separate from any chain on the underlying model.
+1. [Create a prompt](/langsmith/create-a-prompt) in the Playground. Click the current model's name to open **Model Configuration**, and select **LangSmith Gateway** as the **Provider**. Type `custom/<config_name>` in the **Model** field, and click **Apply**. Click **Start** to check that the prompt runs. Click **Save**, and name the prompt.
+1. In your application, [pull the prompt with its model](/langsmith/manage-prompts-programmatically#pull-a-prompt). In Python, set `include_model=True` when calling `client.pull_prompt`.
 
-| Chain | Format | Models (in priority order) |
-| --- | --- | --- |
-| 1 (default OpenAI-compatible) | OpenAI-compatible | `gpt-5.5` on OpenAI → `gpt-5.5` on Azure OpenAI → `llama-3.3-70b` on a self-hosted endpoint |
-| 2 | OpenAI-compatible | `gpt-4o-mini` on OpenAI → `kimi-k2` on Fireworks |
-| 3 (default Anthropic-compatible) | Anthropic-compatible | `claude-sonnet-4-6` on Anthropic → `claude-haiku-4-5` on Anthropic |
+Invoking the pulled prompt sends requests through the gateway, which applies the configuration's fallback chain. Pulling only the prompt template does not include the model configuration.
 
-- A `/v1/chat/completions` request with `"model": "gpt-5.5"` uses chain 1, which fails over from OpenAI to Azure OpenAI to the self-hosted endpoint.
-- A `/v1/chat/completions` request with `"model": "gpt-4o-mini"` uses chain 2, which fails over from OpenAI to Fireworks.
-- A `/v1/chat/completions` request with an unrecognized or omitted model uses chain 1, the default for that format.
-- A `/v1/messages` request uses chain 3 whatever its `model` is, because it's the only Anthropic-compatible chain. Chains 1 and 2 are never eligible on that path.
+<Tip>
+The fallback chain belongs to the model configuration, not the prompt itself. Prompts that reference the same configuration share its fallbacks.
+</Tip>
 
-## Next steps
+## See also
 
-- [Custom model providers](/langsmith/llm-gateway-custom-providers): call the same model configurations directly, one at a time, without a fallback chain.
+- [Add a provider key](/langsmith/llm-gateway-provider-authentication#add-a-provider-key): give each model in a chain a provider key.
+- [Monitor LLM Gateway activity](/langsmith/llm-gateway-monitoring): review the cost of primary and fallback attempts by model.
 - [Spend policies](/langsmith/llm-gateway-spend-policies): apply cost limits alongside fallback routing.
 
 ---
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/langsmith/llm-gateway-fallbacks.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).

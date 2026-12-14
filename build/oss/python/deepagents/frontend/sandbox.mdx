@@ -35,7 +35,7 @@ This setup has three parts:
 
 
 
-2. **Custom API server** — A FastAPI app exposed via `langgraph.json`'s `http.app`
+2. **Custom API server**—A FastAPI app exposed via `langgraph.json`'s `http.app`
    field, providing file browsing endpoints the frontend can call
 
 
@@ -228,15 +228,15 @@ async def read_file(
 
 
   to the same sandbox for a given thread. The sandbox ID in thread metadata
-  is the single source of truth — no in-memory caches needed.
+  is the single source of truth—no in-memory caches needed.
 </Note>
 
 ### Configure `langgraph.json`
 
 Register both the agent graph and the API server. The `http.app` field tells
-the LangGraph platform to serve your custom routes alongside the default ones.
+Agent Server to serve your custom routes alongside the default ones.
 See [application structure](/oss/python/langgraph/application-structure) and
-[LangSmith Deployments](/oss/python/deepagents/going-to-production#langsmith-deployments)
+[LangSmith Agent Server](/oss/python/deepagents/going-to-production#langsmith-deployments)
 for the full set of `langgraph.json` options.
 
 
@@ -271,7 +271,7 @@ chat panel. It uses [`useStream`](https://reference.langchain.com/javascript/lan
 endpoints for file browsing.
 
 For production deployment, point `apiUrl` at your
-[LangSmith Deployment](/langsmith/deployment), and pass a stable
+[Agent Server URL](/langsmith/agent-server), and pass a stable
 `thread_id` on each run. See
 [Frontend](/oss/python/deepagents/going-to-production#frontend) in
 [Going to production](/oss/python/deepagents/going-to-production) for those settings
@@ -359,8 +359,7 @@ from file-mutating tools. When a `write_file` or `edit_file` tool call
 completes, refresh that specific file. When `execute` completes, refresh
 everything (since a shell command could modify any file):
 
-<CodeGroup>
-```tsx React
+```tsx
 import { useStream } from "@langchain/react";
 import { ToolMessage, AIMessage } from "langchain";
 
@@ -406,155 +405,6 @@ export function IDEPreview() {
 }
 ```
 
-```vue Vue
-<script setup lang="ts">
-import { useStream } from "@langchain/vue";
-import { ToolMessage, AIMessage } from "langchain";
-import { watch } from "vue";
-
-const FILE_MUTATING_TOOLS = new Set(["write_file", "edit_file", "execute"]);
-const processedIds = new Set<string>();
-
-const stream = useStream<typeof myAgent>({
-  apiUrl: AGENT_URL,
-  assistantId: "deep_agent_ide",
-});
-
-watch(
-  () => stream.messages.value,
-  (messages) => {
-    const toolCallMap = new Map();
-    for (const msg of messages) {
-      if (AIMessage.isInstance(msg)) {
-        for (const tc of msg.tool_calls ?? []) {
-          if (tc.id && FILE_MUTATING_TOOLS.has(tc.name)) {
-            toolCallMap.set(tc.id, { name: tc.name, args: tc.args });
-          }
-        }
-      }
-    }
-
-    for (const msg of messages) {
-      if (!ToolMessage.isInstance(msg)) continue;
-      const id = msg.id ?? msg.tool_call_id;
-      if (!id || processedIds.has(id)) continue;
-
-      const call = toolCallMap.get(msg.tool_call_id);
-      if (!call) continue;
-      processedIds.add(id);
-
-      if (call.name === "write_file" || call.name === "edit_file") {
-        refreshSingleFile(call.args.path ?? call.args.file_path);
-      } else if (call.name === "execute") {
-        refreshTreeAndFiles();
-      }
-    }
-  },
-  { deep: true },
-);
-</script>
-```
-
-```svelte Svelte
-<script lang="ts">
-  import { useStream } from "@langchain/svelte";
-  import { ToolMessage, AIMessage } from "langchain";
-
-  const FILE_MUTATING_TOOLS = new Set(["write_file", "edit_file", "execute"]);
-  const processedIds = new Set<string>();
-
-  const stream = useStream<typeof myAgent>({
-    apiUrl: AGENT_URL,
-    assistantId: "deep_agent_ide",
-  });
-
-  $effect(() => {
-    const msgs = stream.messages;
-    const toolCallMap = new Map();
-    for (const msg of msgs) {
-      if (AIMessage.isInstance(msg)) {
-        for (const tc of msg.tool_calls ?? []) {
-          if (tc.id && FILE_MUTATING_TOOLS.has(tc.name)) {
-            toolCallMap.set(tc.id, { name: tc.name, args: tc.args });
-          }
-        }
-      }
-    }
-
-    for (const msg of msgs) {
-      if (!ToolMessage.isInstance(msg)) continue;
-      const id = msg.id ?? msg.tool_call_id;
-      if (!id || processedIds.has(id)) continue;
-
-      const call = toolCallMap.get(msg.tool_call_id);
-      if (!call) continue;
-      processedIds.add(id);
-
-      if (call.name === "write_file" || call.name === "edit_file") {
-        refreshSingleFile(call.args.path ?? call.args.file_path);
-      } else if (call.name === "execute") {
-        refreshTreeAndFiles();
-      }
-    }
-  });
-</script>
-```
-
-```ts Angular
-import { Component, effect } from "@angular/core";
-import { injectStream } from "@langchain/angular";
-import { ToolMessage, AIMessage } from "langchain";
-
-const FILE_MUTATING_TOOLS = new Set(["write_file", "edit_file", "execute"]);
-
-@Component({
-  selector: "app-ide-preview",
-  template: `<!-- ... -->`,
-})
-export class IdePreviewComponent {
-  stream = injectStream<typeof myAgent>({
-    apiUrl: AGENT_URL,
-    assistantId: "deep_agent_ide",
-  });
-
-  private processedIds = new Set<string>();
-
-  constructor() {
-    effect(() => {
-      const messages = this.stream.messages();
-      const toolCallMap = new Map();
-      for (const msg of messages) {
-        if (AIMessage.isInstance(msg)) {
-          for (const tc of (msg as AIMessage).tool_calls ?? []) {
-            if (tc.id && FILE_MUTATING_TOOLS.has(tc.name)) {
-              toolCallMap.set(tc.id, { name: tc.name, args: tc.args });
-            }
-          }
-        }
-      }
-
-      for (const msg of messages) {
-        if (!ToolMessage.isInstance(msg)) continue;
-        const id = (msg as ToolMessage).id ?? (msg as ToolMessage).tool_call_id;
-        if (!id || this.processedIds.has(id)) continue;
-
-        const call = toolCallMap.get((msg as ToolMessage).tool_call_id);
-        if (!call) continue;
-        this.processedIds.add(id);
-
-        if (call.name === "write_file" || call.name === "edit_file") {
-          this.refreshSingleFile(call.args.path ?? call.args.file_path);
-        } else if (call.name === "execute") {
-          this.refreshTreeAndFiles();
-        }
-      }
-    });
-  }
-}
-```
-
-</CodeGroup>
-
 ### Detecting changed files
 
 Before each agent run, snapshot the current file contents. After files refresh,
@@ -567,16 +417,9 @@ immediately see what the agent modified.
 
 ### Displaying diffs
 
-Use a framework-appropriate diff library to render unified diffs:
-
-| Framework | Library                                                                    | Component                                                       |
-| --------- | -------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| React     | [`@pierre/diffs`](https://diffs.com)                                       | `<FileDiff>` with `parseDiffFromFile`                           |
-| Vue       | [`@git-diff-view/vue`](https://github.com/MrWangJustToDo/git-diff-view)    | `<DiffView>` with `generateDiffFile` from `@git-diff-view/file` |
-| Svelte    | [`@git-diff-view/svelte`](https://github.com/MrWangJustToDo/git-diff-view) | `<DiffView>` with `generateDiffFile` from `@git-diff-view/file` |
-| Angular   | [`ngx-diff`](https://github.com/rars/ngx-diff)                             | `<ngx-unified-diff>` with `[before]` and `[after]`              |
-
-Example with `@pierre/diffs` (React):
+Use a diff library to render unified diffs. This example uses
+[`@pierre/diffs`](https://diffs.com), whose `<FileDiff>` component renders the
+result of `parseDiffFromFile`:
 
 ```tsx
 import { FileDiff } from "@pierre/diffs/react";
@@ -600,7 +443,7 @@ function DiffPanel({ original, current, fileName }) {
 ### Changed files summary
 
 Show a summary of all modified files with line-level addition/deletion counts.
-This gives users a quick overview of the agent's impact — similar to a `git
+This gives users a quick overview of the agent's impact—similar to a `git
 status`:
 
 ```tsx
@@ -653,7 +496,7 @@ Frontend-specific:
 
 
 - **Default to diff view for changed files**. When a user clicks a file that
-  was modified by the agent, show the diff first — that's what they care about.
+  was modified by the agent, show the diff first—that's what they care about.
 - **Show compact tool results for read-only operations**. Instead of dumping
   the full output of `read_file` in the chat, show a one-liner like
   `Read router.js L1-42`. Reserve the full output display for mutating tools.
@@ -694,11 +537,31 @@ For backends and sandboxes:
   </Card>
 </CardGroup>
 
+## Related LangChain guides
+
+The sandbox IDE builds on core LangChain frontend patterns. These guides cover
+the same `useStream` primitives used in this page:
+
+<CardGroup cols={2}>
+  <Card title="Tool calling" icon="hammer" href="/oss/python/langchain/frontend/tool-calling">
+    Render file and execution tool calls as purpose-built UI cards with type-safe results.
+  </Card>
+  <Card title="Headless tools" icon="cpu" href="/oss/python/langchain/frontend/headless-tools">
+    Run browser and device APIs on the client side—useful for embedding live preview or terminal output in the IDE panel.
+  </Card>
+  <Card title="Open-ended generative UI" icon="layout-grid" href="/oss/python/langchain/frontend/open-ended-generative-ui">
+    Render sandboxed app previews and MCP-generated interfaces at the open end of the generative UI spectrum.
+  </Card>
+  <Card title="Join & rejoin streams" icon="arrows-merge" href="/oss/python/langchain/frontend/join-rejoin">
+    Reconnect to a running coding session after a page reload without losing the sandbox state.
+  </Card>
+</CardGroup>
+
 ---
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/oss/deepagents/frontend/sandbox.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).

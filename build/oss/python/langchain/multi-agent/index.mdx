@@ -6,7 +6,7 @@ sidebarTitle: Overview
 Multi-agent systems coordinate specialized components to tackle complex workflows. However, not every complex task requires this approach—a single agent with the right (sometimes dynamic) tools and prompt can often achieve similar results.
 
 <Tip>
-For built-in multi-agent support, use [Deep Agents](/oss/python/deepagents/overview): a higher-level harness built on LangChain that ships with [subagents](/oss/python/deepagents/subagents), [skills](/oss/python/deepagents/skills), planning, a virtual filesystem, and context management.
+For built-in multi-agent support, use [LangSmith Managed Agents](/langsmith/python/managed-agents-overview): a managed higher-level harness built on LangChain that ships with [subagents](/oss/python/deepagents/subagents), [skills](/oss/python/deepagents/skills), planning, a virtual filesystem, and context management. Alternatively, for maximum flexibility while using the same Deep Agents harness, use [Deep Agents](/oss/python/deepagents/overview) and host agents yourself, or run a custom [Agent Server](/langsmith/agent-server).
 </Tip>
 
 ## Why multi-agent?
@@ -207,7 +207,7 @@ The user repeats the same request in the same conversation.
     **3 calls again → 6 total**
 
     - Routers are **stateless**—each request requires an LLM routing call
-    - Turn 2: Router LLM call (1) → Milk agent calls buy_coffee (2) → Milk agent responds (3)
+    - Turn 2: Router LLM call (1) → Coffee agent calls buy_coffee (2) → Coffee agent responds (3)
     - Can be optimized by wrapping as a tool in a stateful agent
   </Tab>
 </Tabs>
@@ -304,7 +304,7 @@ Here's how patterns compare across all three scenarios:
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/oss/langchain/multi-agent/index.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).

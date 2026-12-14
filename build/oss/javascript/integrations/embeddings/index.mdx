@@ -2,6 +2,7 @@
 title: "Embedding model integrations"
 sidebarTitle: "Embedding models"
 description: "Integrate with embedding models using LangChain JavaScript."
+keywords: ["embedding", "embeddings", "embedding model"]
 ---
 
 import IntegrationDownloads from '/snippets/javascript/oss/javascript-embeddings-downloads.mdx';
@@ -18,16 +19,16 @@ In practice, this means that texts with similar ideas are placed close together 
 
 ### How it works
 
-1. **Vectorization** — The model encodes each input string as a high-dimensional vector.
-2. **Similarity scoring** — Vectors are compared using mathematical metrics to measure how closely related the underlying texts are.
+1. **Vectorization**: The model encodes each input string as a high-dimensional vector.
+2. **Similarity scoring**: Vectors are compared using mathematical metrics to measure how closely related the underlying texts are.
 
 ### Similarity metrics
 
 Several metrics are commonly used to compare embeddings:
 
-* **Cosine similarity** — measures the angle between two vectors.
-* **Euclidean distance** — measures the straight-line distance between points.
-* **Dot product** — measures how much one vector projects onto another.
+* **Cosine similarity**: measures the angle between two vectors.
+* **Euclidean distance**: measures the straight-line distance between points.
+* **Dot product**: measures how much one vector projects onto another.
 
 ## Interface
 
@@ -184,12 +185,12 @@ Instantiate the model:
 import { GoogleGenerativeAIEmbeddings } from "@langchain/google-genai";
 
 const embeddings = new GoogleGenerativeAIEmbeddings({
-  model: "text-embedding-004"
+  model: "gemini-embedding-001"
 });
 ```
 
 </Accordion>
-<Accordion title="Google Vertex">
+<Accordion title="Gemini Enterprise Agent Platform">
 
 Install dependencies:
 
@@ -375,10 +376,10 @@ The main supported way to initialize a `CacheBackedEmbeddings` is `fromBytesStor
 - **documentEmbeddingStore**: Any [`BaseStore`](/oss/javascript/integrations/stores/) for caching document embeddings.
 - **options.namespace**: (optional, defaults to `""`) The namespace to use for the document cache. Helps avoid collisions (e.g., set it to the embedding model name).
 
-<Important>
+<Tip>
 - Always set the `namespace` parameter to avoid collisions when using different embedding models.
 - `CacheBackedEmbeddings` does not cache query embeddings by default. To enable this, specify a `query_embedding_store`.
-</Important>
+</Tip>
 
 ```typescript
 import { CacheBackedEmbeddings } from "@langchain/classic/embeddings/cache_backed";
@@ -417,7 +418,7 @@ In production, you would typically use a more robust persistent store, such as a
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/oss/javascript/integrations/embeddings/index.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).

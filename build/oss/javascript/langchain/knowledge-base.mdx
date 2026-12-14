@@ -27,7 +27,7 @@ The guide also includes a minimal RAG implementation on top of the search engine
 This tutorial focuses on text retrieval and covers the following concepts:
 
 - [`Document`](https://reference.langchain.com/javascript/langchain-core/documents/Document)
-- [Text splitters](/oss/javascript/integrations/splitters)
+- [Text splitters](/oss/javascript/integrations/splitters) and [chunking strategy](/oss/javascript/langchain/chunking)
 - [Embeddings](/oss/javascript/integrations/embeddings)
 - [Vector stores](/oss/javascript/integrations/vectorstores) and [retrievers](/oss/javascript/integrations/retrievers)
 
@@ -115,7 +115,7 @@ LangChain supports embeddings from [many providers](/oss/javascript/integrations
 const vector1 = await embeddings.embedQuery(documents[0].pageContent);
 const vector2 = await embeddings.embedQuery(documents[1].pageContent);
 
-assert vector1.length === vector2.length;
+console.assert(vector1.length === vector2.length);
 console.log(`Generated vectors of length ${vector1.length}\n`);
 console.log(vector1.slice(0, 10));
 ```
@@ -142,6 +142,8 @@ LangChain includes [integrations](/oss/javascript/integrations/vectorstores) wit
 ## Load and split a PDF
 
 Load content from a PDF, then split it into smaller chunks before indexing. This example uses [a sample Nike 10-K filing from 2023](https://github.com/langchain-ai/langchain/blob/v0.3/docs/docs/example_data/nke-10k-2023.pdf).
+
+Download the sample PDF before running the example. Set `file_path` (Python) or `filePath` (JavaScript) to the downloaded file's absolute path, or use a path relative to your working directory.
 
 
 ```typescript
@@ -178,7 +180,7 @@ console.log(docs.length);
 107
 ```
 
-A page is often too coarse for retrieval. Split pages further so relevant passages are not diluted by surrounding text. [`RecursiveCharacterTextSplitter`](https://reference.langchain.com/javascript/langchain-textsplitters/RecursiveCharacterTextSplitter) recursively splits on common separators (such as newlines) until each chunk is the target size. This is the recommended text splitter for generic text use cases.
+A page is often too coarse for retrieval. Split pages further so relevant passages are not diluted by surrounding text. [`RecursiveCharacterTextSplitter`](https://reference.langchain.com/javascript/langchain-textsplitters/RecursiveCharacterTextSplitter) recursively splits on common separators (such as newlines) until each chunk is the target size. This is the recommended text splitter for generic text use cases. For guidance on choosing chunk size, overlap, and other strategies, see [Chunk documents for retrieval](/oss/javascript/langchain/chunking).
 
 
 ```typescript
@@ -220,7 +222,7 @@ After you have added the documents to the [`VectorStore`](https://reference.lang
 - Synchronously and asynchronously
 - By string query and by vector
 - With and without similarity scores
-- By similarity and [maximum marginal relevance](https://reference.langchain.com/javascript/classes/_langchain_core.vectorstores.VectorStore.html#maxMarginalRelevanceSearch) (to balance similarity with diversity)
+- By similarity and [maximum marginal relevance](https://reference.langchain.com/javascript/langchain-core/vectorstores/VectorStore/maxMarginalRelevanceSearch) (to balance similarity with diversity)
 
 
 
@@ -306,7 +308,7 @@ Learn more:
 
 ## Use retrievers
 
-LangChain [`VectorStore`](https://reference.langchain.com/javascript/langchain-core/vectorstores/VectorStore) objects do not subclass [`Runnable`](https://reference.langchain.com/javascript/langchain-core/runnables/Runnable). [Retrievers](https://reference.langchain.com/javascript/interfaces/_langchain_core.retrievers.BaseRetriever.html) are Runnables, so they support standard methods such as sync and async `invoke` and `batch`.
+LangChain [`VectorStore`](https://reference.langchain.com/javascript/langchain-core/vectorstores/VectorStore) objects do not subclass [`Runnable`](https://reference.langchain.com/javascript/langchain-core/runnables/Runnable). [Retrievers](https://reference.langchain.com/javascript/langchain-core/retrievers/BaseRetriever) are Runnables, so they support standard methods such as sync and async `invoke` and `batch`.
 
 You can also build retrievers from vector stores, and retrievers can also wrap non-vector sources (such as external APIs).
 
@@ -357,13 +359,15 @@ For more on RAG:
 
 - [Retrieval overview](/oss/javascript/deepagents/retrieval)
 - [RAG with Deep Agents](/oss/javascript/deepagents/rag)
+- [Chunk documents for retrieval](/oss/javascript/langchain/chunking)
+- [Improve retrieval quality](/oss/javascript/langchain/retrieval-optimization)
 - [Evaluate a RAG application](/langsmith/evaluate-rag-tutorial)
 
 ---
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/oss/langchain/knowledge-base.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).

@@ -252,7 +252,7 @@ loader = GoogleClassroomLoader(
     course_ids=["123456789"],
     load_attachments=True,
     load_images=True,
-    vision_model=ChatGoogleGenerativeAI(model="gemini-2.0-flash"),
+    vision_model=ChatGoogleGenerativeAI(model="gemini-4-hydrogen"),
 )
 docs = loader.load()
 ```
@@ -281,7 +281,7 @@ docs = loader.load()
 
 <div className="source-links">
 <Callout icon="terminal-2">
-    [Connect these docs](/use-these-docs) to Claude, VSCode, and more via MCP for real-time answers.
+    [Connect these docs](/use-these-docs) to your agent of choice via MCP for real-time answers.
 </Callout>
 <Callout icon="edit">
     [Edit this page on GitHub](https://github.com/langchain-ai/docs/edit/main/src/oss/python/integrations/document_loaders/google_classroom.mdx) or [file an issue](https://github.com/langchain-ai/docs/issues/new/choose).
